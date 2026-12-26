@@ -31,6 +31,21 @@ Pré-requisitos: Go 1.25+ e MySQL 8.
    ```
    Ela responde em `http://localhost:8080`.
 
+### API
+
+| Rota | Acesso | Corpo |
+|---|---|---|
+| `GET /health` | público | — |
+| `POST /auth/register` | público | `{nome, email, password}` |
+| `POST /auth/login` | público | `{email, password}` → cookie de sessão |
+| `POST /auth/logout` | público | — |
+| `GET /me` | logado | — |
+| `PUT /me` | logado | `{nome, email, currentPassword?}` (senha atual só ao trocar o e-mail) |
+| `PUT /me/password` | logado | `{currentPassword, newPassword}` |
+| `DELETE /me` | logado | `{currentPassword}` |
+
+A sessão fica num cookie `HttpOnly`; o frontend deve chamar a API com `credentials: "include"` e estar listado em `ALLOWED_ORIGINS`. Em desenvolvimento local via http, use `COOKIE_SECURE=false`.
+
 Verificações (as mesmas exigidas antes de abrir PR):
 
 ```bash

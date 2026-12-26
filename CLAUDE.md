@@ -46,13 +46,15 @@ Frontend React (raiz): `npm install`, `npm start`. Node não está instalado na 
 - **Esquema do banco** só muda via nova migration numerada em `backend/migrations/` — nunca editar uma migration já aplicada.
 - **Testes** de handler usam `httptest` + repositório fake; `go test ./...` nunca depende de banco real.
 
-## Arquitetura do backend (alvo)
+## Arquitetura do backend
 
-`routes` (mux com padrões `"MÉTODO /path"`) → `controllers` (só HTTP: decode, status, JSON) → `services` (regras de negócio e validação) → `repositories` (SQL). O `*sql.DB` é criado **uma vez** no `main` e injetado. Erros de API no formato:
+`middlewares` (headers de segurança → CORS → CSRF → `RequireAuth` nas rotas protegidas) → `routes` (mux com padrões `"MÉTODO /path"`) → `controllers` (só HTTP: decode, status, JSON) → `services` (regras de negócio, validação, hash) → `repositories` (SQL). O `*sql.DB` é criado **uma vez** no `main` e injetado. Respostas JSON passam pelo pacote `respond`. Erros de API no formato:
 
 ```json
 { "error": { "code": "USER_NOT_FOUND", "message": "Usuário não encontrado" } }
 ```
+
+Rotas: públicas — `GET /health`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`; protegidas (sessão) — `GET /me`, `PUT /me`, `PUT /me/password`, `DELETE /me`. **Nunca** criar rota que receba id de usuário do cliente: o usuário vem sempre da sessão (`middlewares.SessionFromContext`).
 
 ## Regras de segurança (não negociáveis)
 
@@ -62,7 +64,9 @@ Frontend React (raiz): `npm install`, `npm start`. Node não está instalado na 
 - Segredos só em variáveis de ambiente; `.env` nunca é versionado (modelo em `backend/.env.example`).
 - Limite de tamanho de corpo e timeouts no `http.Server`.
 - Vídeo da câmera é processado **apenas no navegador** — nunca enviar imagens ao servidor (diferencial de privacidade/LGPD).
-- Rotas que alteram dados de usuário precisarão de autenticação (sessão por cookie `HttpOnly`/`Secure`/`SameSite`) — pendente (LBS-015/016). Até lá, a API **não** deve ser exposta publicamente.
+- Autenticação por sessão: token aleatório em cookie `HttpOnly`/`Secure`/`SameSite`; no banco só o SHA-256 do token. Login com resposta genérica, limite de tentativas e tempo igual para e-mail inexistente.
+- Ações sensíveis (trocar e-mail/senha, excluir conta) exigem a senha atual; trocar a senha derruba as outras sessões.
+- Requisições que alteram dados vindas de origens fora de `ALLOWED_ORIGINS` são bloqueadas (CSRF, `http.CrossOriginProtection`).
 
 ## Senhas legadas
 

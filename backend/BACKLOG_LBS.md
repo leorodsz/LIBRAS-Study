@@ -185,7 +185,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Integração
-- **Status:** A fazer
+- **Status:** Em revisão (develop — ALLOWED_ORIGINS, preflight e credenciais)
 - **Descrição:** Permitir que o frontend React em outra origem consuma a API.
 - **Critérios de aceite:**
   - origem permitida é configurável;
@@ -251,7 +251,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Banco de dados
-- **Status:** Em andamento (migrations em develop; id ainda é string no Go)
+- **Status:** Em revisão (develop — migrations 00001 a 00003; id é int64 no Go)
 - **Descrição:** Formalizar tipos, restrições e nomes das colunas.
 - **Critérios de aceite:**
   - ID tem tipo coerente entre Go e MySQL;
@@ -281,7 +281,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Integração
-- **Status:** A fazer
+- **Status:** A fazer (API pronta em POST /auth/register; falta o frontend — ver LBS-023)
 - **Descrição:** Substituir a URL provisória do frontend e integrar o formulário de cadastro com `POST /create-user`.
 - **Critérios de aceite:**
   - frontend envia JSON no formato documentado;
@@ -294,7 +294,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Funcionalidade
-- **Status:** A fazer
+- **Status:** Em revisão (develop — POST /auth/login com sessão em cookie)
 - **Descrição:** Criar endpoint de autenticação, por exemplo `POST /login`.
 - **Critérios de aceite:**
   - recebe e-mail e senha;
@@ -308,7 +308,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Segurança
-- **Status:** Bloqueada por LBS-015
+- **Status:** Em revisão (develop — RequireAuth + rotas /me)
 - **Descrição:** Criar middleware de autenticação e exigir usuário autenticado para atualização e exclusão.
 - **Critérios de aceite:**
   - requisição sem credencial retorna `401 Unauthorized`;
