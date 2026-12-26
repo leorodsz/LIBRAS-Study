@@ -1,3 +1,7 @@
+-- !! NÃO execute este arquivo no phpMyAdmin nem direto no mysql !!
+-- Ele contém o Up (aplica) e o Down (DESFAZ, com DROP): só o goose separa os
+-- dois. Fora dele, tudo é executado e os DADOS SÃO APAGADOS. Ver README.
+
 -- Endurece a tabela de usuários (LBS-012):
 --  * email com até 254 caracteres (limite prático da RFC 5321);
 --  * senha obrigatória e com espaço para hash (bcrypt gera 60 caracteres;

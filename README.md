@@ -17,7 +17,7 @@ CLAUDE.md           convenções do repositório e regras de segurança
 
 ## Rodando o backend
 
-Pré-requisitos: Go 1.25+ e MySQL 8.
+Pré-requisitos: Go 1.25+ e MySQL 8 ou MariaDB 10.4+ (o do XAMPP serve).
 
 1. Crie o banco (ex.: `CREATE DATABASE libras_study;`) e um usuário com acesso a ele.
 2. Copie `backend/.env.example` para `backend/.env` e preencha.
@@ -25,6 +25,7 @@ Pré-requisitos: Go 1.25+ e MySQL 8.
    ```bash
    go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations mysql "USER:PASS@tcp(127.0.0.1:3306)/libras_study?parseTime=true" up
    ```
+   > ⚠️ **Nunca importe os arquivos de `migrations/` no phpMyAdmin.** Cada um contém também o comando que desfaz a migration (`DROP TABLE`), e o phpMyAdmin executa tudo, apagando os dados. Use sempre o goose.
 4. Suba a API:
    ```bash
    go run .

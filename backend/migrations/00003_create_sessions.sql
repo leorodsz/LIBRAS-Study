@@ -1,3 +1,7 @@
+-- !! NÃO execute este arquivo no phpMyAdmin nem direto no mysql !!
+-- Ele contém o Up (aplica) e o Down (DESFAZ, com DROP): só o goose separa os
+-- dois. Fora dele, tudo é executado e os DADOS SÃO APAGADOS. Ver README.
+
 -- Sessões de login (LBS-015/016).
 --
 -- O navegador guarda só um token aleatório num cookie HttpOnly; aqui fica
