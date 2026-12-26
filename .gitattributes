@@ -1,0 +1,9 @@
+# Normaliza quebras de linha: LF no repositório (gofmt e CI em Linux esperam LF)
+* text=auto eol=lf
+
+# Binários
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
