@@ -39,7 +39,8 @@ Frontend React (raiz): `npm install`, `npm start`. Node não está instalado na 
 
 ## Convenções
 
-- **Branches**: uma por tarefa do backlog, com o id: `LBS-006`. PR para `main`.
+- **Branches**: todo o desenvolvimento e os testes acontecem direto na `develop`. Quando a `develop` estiver estável, ela sobe para a `main` via PR `develop → main`. Não criar branches por tarefa (`LBS-xxx`).
+- **IDs do backlog** (`LBS-xxx`) continuam sendo usados para organizar o trabalho — cite-os no corpo do commit quando fizer sentido.
 - **Commits**: português, imperativo, descrevendo o que muda ("Adiciona hash de senha com bcrypt", "Corrige ..."). Pequenos e coerentes.
 - **Tarefa pronta** = critérios de aceite do backlog atendidos + `gofmt`, `go vet` e `go test` passando.
 - **Esquema do banco** só muda via nova migration numerada em `backend/migrations/` — nunca editar uma migration já aplicada.

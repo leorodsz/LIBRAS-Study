@@ -50,6 +50,6 @@ O site estático em `index/` e `View/` ainda aponta para uma API antiga que não
 
 ## Contribuindo
 
-- Escolha uma tarefa em `backend/BACKLOG_LBS.md` e crie uma branch com o id dela (ex.: `LBS-006`).
-- Commits em português, no imperativo.
-- Abra o PR para `main` com a evidência de que `go vet` e `go test` passaram.
+- Escolha uma tarefa em `backend/BACKLOG_LBS.md`.
+- Desenvolva e teste na branch `develop`; commits em português, no imperativo.
+- Quando a `develop` estiver estável, abra o PR `develop → main` com a evidência de que `go vet` e `go test` passaram.
