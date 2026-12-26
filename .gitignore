@@ -1,0 +1,21 @@
+# Dependências
+node_modules/
+
+# Build
+/build/
+backend/bin/
+*.exe
+
+# Segredos e configuração local (use backend/.env.example como modelo)
+.env
+.env.*
+!.env.example
+
+# Editor / SO
+.DS_Store
+Thumbs.db
+.idea/
+
+# Ferramentas locais
+.claude/settings.local.json
+.claude/worktrees/
