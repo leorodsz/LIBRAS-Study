@@ -1,3 +1,7 @@
+-- !! NÃO execute este arquivo no phpMyAdmin nem direto no mysql !!
+-- Ele contém o Up (aplica) e o Down (DESFAZ, com DROP): só o goose separa os
+-- dois. Fora dele, tudo é executado e os DADOS SÃO APAGADOS. Ver README.
+
 -- Migration inicial: tabela de usuários.
 -- Espelha o esquema que já existe nos bancos locais (por isso o IF NOT EXISTS),
 -- então pode ser aplicada tanto num banco vazio quanto num banco já criado à mão.
