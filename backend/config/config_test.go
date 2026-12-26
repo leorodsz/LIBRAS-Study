@@ -8,9 +8,12 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
-// fakeEnv devolve uma função no formato de os.Getenv a partir de um mapa.
-func fakeEnv(vars map[string]string) func(string) string {
-	return func(name string) string { return vars[name] }
+// fakeEnv devolve uma função no formato de os.LookupEnv a partir de um mapa.
+func fakeEnv(vars map[string]string) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		v, ok := vars[name]
+		return v, ok
+	}
 }
 
 func validEnv() map[string]string {
@@ -37,6 +40,14 @@ func TestLoadFromEnvListsMissingVariables(t *testing.T) {
 		if strings.Contains(err.Error(), name) {
 			t.Errorf("erro não deveria citar %s (está definida): %v", name, err)
 		}
+	}
+}
+
+func TestLoadFromEnvAllowsEmptyPassword(t *testing.T) {
+	env := validEnv()
+	env["DB_PASSWORD"] = "" // definida, porém vazia (MySQL local sem senha)
+	if _, err := loadFromEnv(fakeEnv(env)); err != nil {
+		t.Fatalf("senha vazia porém definida deveria ser aceita: %v", err)
 	}
 }
 

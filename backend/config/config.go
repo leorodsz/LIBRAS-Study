@@ -44,11 +44,16 @@ func Load() (Config, error) {
 	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Config{}, fmt.Errorf("erro ao ler arquivo .env: %w", err)
 	}
-	return loadFromEnv(os.Getenv)
+	return loadFromEnv(os.LookupEnv)
 }
 
-// loadFromEnv recebe a função de leitura das variáveis para facilitar os testes.
-func loadFromEnv(getenv func(string) string) (Config, error) {
+// loadFromEnv recebe a função de leitura das variáveis (no formato de
+// os.LookupEnv) para facilitar os testes.
+func loadFromEnv(lookup func(string) (string, bool)) (Config, error) {
+	getenv := func(name string) string {
+		v, _ := lookup(name)
+		return v
+	}
 	cfg := Config{
 		Port:       getenv("PORT"),
 		DBHost:     getenv("DB_HOST"),
@@ -65,7 +70,6 @@ func loadFromEnv(getenv func(string) string) (Config, error) {
 		{"DB_HOST", cfg.DBHost},
 		{"DB_PORT", cfg.DBPort},
 		{"DB_USER", cfg.DBUser},
-		{"DB_PASSWORD", cfg.DBPassword},
 		{"DB_NAME", cfg.DBName},
 	}
 	var missing []string
@@ -73,6 +77,11 @@ func loadFromEnv(getenv func(string) string) (Config, error) {
 		if r.value == "" {
 			missing = append(missing, r.name)
 		}
+	}
+	// DB_PASSWORD precisa existir, mas pode ser vazia: é comum o MySQL local
+	// de desenvolvimento não ter senha. Em produção, sempre use uma senha.
+	if _, defined := lookup("DB_PASSWORD"); !defined {
+		missing = append(missing, "DB_PASSWORD")
 	}
 	if len(missing) > 0 {
 		return Config{}, fmt.Errorf("variáveis de ambiente obrigatórias não definidas: %s", strings.Join(missing, ", "))
