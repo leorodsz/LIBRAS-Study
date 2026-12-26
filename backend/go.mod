@@ -1,6 +1,6 @@
 module libras_study
 
-go 1.25.5
+go 1.26.12
 
 require (
 	github.com/go-sql-driver/mysql v1.9.3

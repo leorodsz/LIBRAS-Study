@@ -72,7 +72,7 @@ Rotas: públicas — `GET /health`, `POST /auth/register`, `POST /auth/login`, `
 
 O banco local de desenvolvimento tem usuários de teste com senha em texto puro (anteriores ao hash). Bcrypt não pode ser aplicado em SQL puro. Recomendação (pendente de decisão do dono): em desenvolvimento, apagar/recriar esses usuários de teste; não há usuários reais em produção, então não há migração de dados a fazer. Nunca alterar o banco local sem confirmar com o dono.
 
-Obs.: goose v3.30 exige Go 1.26 — o `go run` baixa essa toolchain automaticamente só para a ferramenta; o projeto continua em Go 1.25.
+Obs.: a versão do Go fica no `go.mod` (hoje 1.26.12) e é baixada sozinha pelo comando `go`. Manter sempre numa versão com suporte: conferir com `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` antes de abrir PR.
 
 ## Direção de produto (MVP)
 

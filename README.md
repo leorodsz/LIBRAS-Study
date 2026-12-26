@@ -17,7 +17,7 @@ CLAUDE.md           convenções do repositório e regras de segurança
 
 ## Rodando o backend
 
-Pré-requisitos: Go 1.25+ e MySQL 8 ou MariaDB 10.4+ (o do XAMPP serve).
+Pré-requisitos: Go 1.26.12+ (qualquer Go a partir do 1.21 baixa essa versão sozinho) e MySQL 8 ou MariaDB 10.4+ (o do XAMPP serve).
 
 1. Crie o banco (ex.: `CREATE DATABASE libras_study;`) e um usuário com acesso a ele.
 2. Copie `backend/.env.example` para `backend/.env` e preencha.
