@@ -35,18 +35,6 @@ func ValidateRequiredFields(user *models.User) error {
 	return nil
 }
 
-func ValidatePassword(password string) error {
-	if len(password) < 8 {
-		return fmt.Errorf("Sua senha deve conter ao menos 8 caracteres")
-	}
-	for _, char := range password {
-		if char == '@' || char == '#' || char == '$' || char == '%' || char == '&' || char == '*' {
-			return nil
-		}
-	}
-	return fmt.Errorf("Sua senha deve conter ao menos um caractere especial")
-}
-
 func ValidateGetUser(user *models.User) error {
 	if user.Email == "" {
 		return fmt.Errorf("Email do usuário é obrigatório")
