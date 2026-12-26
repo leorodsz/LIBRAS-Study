@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -27,6 +29,19 @@ type Config struct {
 	DBMaxOpenConns    int
 	DBMaxIdleConns    int
 	DBConnMaxLifetime time.Duration
+
+	// Sessão e cookie de login.
+	SessionTTL     time.Duration
+	CookieSecure   bool
+	CookieSameSite http.SameSite
+
+	// Origens (ex.: https://librasstudy.pages.dev) do frontend autorizadas a
+	// chamar a API pelo navegador com cookies (CORS).
+	AllowedOrigins []string
+
+	// TrustProxy: usar o X-Forwarded-For para descobrir o IP do cliente.
+	// Só ligue quando a API estiver atrás de um proxy confiável (ex.: Render).
+	TrustProxy bool
 }
 
 // Valores usados quando a variável opcional não está definida.
@@ -35,6 +50,7 @@ const (
 	defaultDBMaxOpenConns    = 10
 	defaultDBMaxIdleConns    = 5
 	defaultDBConnMaxLifetime = 5 * time.Minute
+	defaultSessionTTL        = 7 * 24 * time.Hour
 )
 
 // Load lê o arquivo .env (se existir) e monta a Config a partir das
@@ -102,7 +118,79 @@ func loadFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		return Config{}, err
 	}
 
+	if cfg.SessionTTL, err = durationFromEnv(getenv, "SESSION_TTL", defaultSessionTTL); err != nil {
+		return Config{}, err
+	}
+	if cfg.SessionTTL <= 0 {
+		return Config{}, fmt.Errorf("SESSION_TTL deve ser maior que zero")
+	}
+	// Seguro por padrão: o cookie só trafega em HTTPS. Em desenvolvimento
+	// local (http) use COOKIE_SECURE=false.
+	if cfg.CookieSecure, err = boolFromEnv(getenv, "COOKIE_SECURE", true); err != nil {
+		return Config{}, err
+	}
+	if cfg.CookieSameSite, err = sameSiteFromEnv(getenv("COOKIE_SAMESITE")); err != nil {
+		return Config{}, err
+	}
+	// Navegadores recusam SameSite=None sem Secure.
+	if cfg.CookieSameSite == http.SameSiteNoneMode && !cfg.CookieSecure {
+		return Config{}, fmt.Errorf("COOKIE_SAMESITE=none exige COOKIE_SECURE=true")
+	}
+	if cfg.AllowedOrigins, err = originsFromEnv(getenv("ALLOWED_ORIGINS")); err != nil {
+		return Config{}, err
+	}
+	if cfg.TrustProxy, err = boolFromEnv(getenv, "TRUST_PROXY", false); err != nil {
+		return Config{}, err
+	}
+
 	return cfg, nil
+}
+
+func boolFromEnv(getenv func(string) string, name string, def bool) (bool, error) {
+	raw := getenv(name)
+	if raw == "" {
+		return def, nil
+	}
+	b, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("%s deve ser true ou false", name)
+	}
+	return b, nil
+}
+
+// sameSiteFromEnv converte COOKIE_SAMESITE. Lax (padrão) bloqueia o envio do
+// cookie em POST vindos de outros sites. Use "none" só se o frontend estiver
+// em outro domínio (ex.: pages.dev chamando onrender.com).
+func sameSiteFromEnv(raw string) (http.SameSite, error) {
+	switch strings.ToLower(raw) {
+	case "", "lax":
+		return http.SameSiteLaxMode, nil
+	case "strict":
+		return http.SameSiteStrictMode, nil
+	case "none":
+		return http.SameSiteNoneMode, nil
+	default:
+		return 0, fmt.Errorf("COOKIE_SAMESITE deve ser lax, strict ou none")
+	}
+}
+
+// originsFromEnv lê ALLOWED_ORIGINS, separadas por vírgula. Cada origem deve
+// ser só esquema + host (+ porta), como o navegador envia no header Origin.
+func originsFromEnv(raw string) ([]string, error) {
+	var origins []string
+	for _, item := range strings.Split(raw, ",") {
+		origin := strings.TrimSpace(item)
+		if origin == "" {
+			continue
+		}
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+			(u.Path != "" && u.Path != "/") || u.RawQuery != "" {
+			return nil, fmt.Errorf("ALLOWED_ORIGINS: origem inválida %q (use algo como https://meusite.com)", origin)
+		}
+		origins = append(origins, u.Scheme+"://"+u.Host)
+	}
+	return origins, nil
 }
 
 func intFromEnv(getenv func(string) string, name string, def int) (int, error) {

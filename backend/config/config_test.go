@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -112,5 +113,55 @@ func TestDSNEscapesPasswordAndSetsOptions(t *testing.T) {
 	}
 	if parsed.Passwd != cfg.DBPassword {
 		t.Error("senha não sobreviveu à montagem do DSN")
+	}
+}
+
+func TestLoadFromEnvAuthDefaults(t *testing.T) {
+	cfg, err := loadFromEnv(fakeEnv(validEnv()))
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if cfg.SessionTTL != defaultSessionTTL || !cfg.CookieSecure || cfg.CookieSameSite != http.SameSiteLaxMode || cfg.TrustProxy || len(cfg.AllowedOrigins) != 0 {
+		t.Errorf("padrões de autenticação inesperados: %+v", cfg)
+	}
+}
+
+func TestLoadFromEnvAuthValues(t *testing.T) {
+	env := validEnv()
+	env["SESSION_TTL"] = "24h"
+	env["COOKIE_SAMESITE"] = "None"
+	env["ALLOWED_ORIGINS"] = " https://libras.pages.dev , http://localhost:5173/ "
+	env["TRUST_PROXY"] = "true"
+
+	cfg, err := loadFromEnv(fakeEnv(env))
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if cfg.SessionTTL != 24*time.Hour || cfg.CookieSameSite != http.SameSiteNoneMode || !cfg.TrustProxy {
+		t.Errorf("config inesperada: %+v", cfg)
+	}
+	want := []string{"https://libras.pages.dev", "http://localhost:5173"}
+	if strings.Join(cfg.AllowedOrigins, "|") != strings.Join(want, "|") {
+		t.Errorf("AllowedOrigins = %v, esperado %v", cfg.AllowedOrigins, want)
+	}
+}
+
+func TestLoadFromEnvAuthInvalid(t *testing.T) {
+	tests := map[string]map[string]string{
+		"SESSION_TTL":        {"SESSION_TTL": "0s"},
+		"COOKIE_SECURE":      {"COOKIE_SECURE": "talvez"},
+		"COOKIE_SAMESITE":    {"COOKIE_SAMESITE": "qualquer"},
+		"none sem secure":    {"COOKIE_SAMESITE": "none", "COOKIE_SECURE": "false"},
+		"ALLOWED_ORIGINS":    {"ALLOWED_ORIGINS": "https://site.com/caminho"},
+		"origem sem esquema": {"ALLOWED_ORIGINS": "site.com"},
+	}
+	for name, extra := range tests {
+		env := validEnv()
+		for k, v := range extra {
+			env[k] = v
+		}
+		if _, err := loadFromEnv(fakeEnv(env)); err == nil {
+			t.Errorf("%s: esperava erro", name)
+		}
 	}
 }

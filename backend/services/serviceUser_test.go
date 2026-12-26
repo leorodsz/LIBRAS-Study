@@ -65,8 +65,7 @@ func validUser() models.User {
 	}
 }
 
-// userValidationCases são usados tanto no cadastro quanto na atualização,
-// porque as duas operações devem seguir as mesmas regras.
+// userValidationCases cobrem as regras do cadastro.
 var userValidationCases = []struct {
 	name    string
 	change  func(u *models.User)
@@ -99,26 +98,40 @@ func TestValidateCreateUser(t *testing.T) {
 	}
 }
 
-func TestValidateUpdateUser(t *testing.T) {
-	for _, tt := range userValidationCases {
+func TestValidateProfile(t *testing.T) {
+	tests := []struct {
+		name    string
+		change  func(u *models.User)
+		wantErr bool
+	}{
+		{"perfil válido", func(u *models.User) {}, false},
+		{"senha não é exigida", func(u *models.User) { u.Password = "" }, false},
+		{"nome vazio", func(u *models.User) { u.Nome = "" }, true},
+		{"nome só com espaços", func(u *models.User) { u.Nome = "   " }, true},
+		{"e-mail vazio", func(u *models.User) { u.Email = "" }, true},
+		{"nome com 101 caracteres", func(u *models.User) { u.Nome = strings.Repeat("a", 101) }, true},
+		{"e-mail inválido", func(u *models.User) { u.Email = "ana.email.com" }, true},
+		{"e-mail com nome de exibição", func(u *models.User) { u.Email = "Ana <ana@email.com>" }, true},
+	}
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			user := validUser()
 			tt.change(&user)
-			err := ValidateUpdateUser(&user)
+			err := ValidateProfile(&user)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateUpdateUser erro = %v, esperava erro = %v", err, tt.wantErr)
+				t.Errorf("ValidateProfile erro = %v, esperava erro = %v", err, tt.wantErr)
 			}
 		})
 	}
 }
 
-func TestValidateUpdateUserWithoutID(t *testing.T) {
-	// O ID vem da URL, então o corpo da atualização não precisa trazê-lo.
-	user := validUser()
-	user.Id = ""
-
-	if err := ValidateUpdateUser(&user); err != nil {
-		t.Errorf("atualização sem ID deveria passar, recebeu erro: %v", err)
+func TestValidateProfileNormalizesData(t *testing.T) {
+	user := models.User{Nome: "  Ana  ", Email: " Ana@Email.COM "}
+	if err := ValidateProfile(&user); err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if user.Nome != "Ana" || user.Email != "ana@email.com" {
+		t.Errorf("dados não normalizados: %+v", user)
 	}
 }
 

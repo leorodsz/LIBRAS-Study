@@ -94,10 +94,17 @@ func validateUserData(user *models.User) error {
 	return nil
 }
 
-// ValidateUpdateUser valida os dados da atualização com as mesmas regras do
-// cadastro. O ID não é conferido aqui porque vem da URL, não do corpo.
-func ValidateUpdateUser(user *models.User) error {
-	return validateUserData(user)
+// ValidateProfile valida a alteração de perfil (nome e e-mail), com as mesmas
+// regras do cadastro. A senha é trocada por outro fluxo (ValidatePassword).
+// Nome e e-mail ficam normalizados no próprio user.
+func ValidateProfile(user *models.User) error {
+	if strings.TrimSpace(user.Nome) == "" || strings.TrimSpace(user.Email) == "" {
+		return fmt.Errorf("Nome e e-mail são obrigatórios")
+	}
+	if err := ValidateName(user); err != nil {
+		return err
+	}
+	return ValidateEmail(user)
 }
 
 // ValidateCreateUser valida os dados do cadastro (nome e e-mail ficam normalizados no user).

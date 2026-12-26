@@ -12,8 +12,16 @@ import (
 
 	"libras_study/config"
 	"libras_study/controllers"
+	"libras_study/ratelimit"
 	"libras_study/repositories"
 	"libras_study/routes"
+)
+
+// Limites de tentativas de login / confirmação de senha (janela de 15 min).
+const (
+	maxFailuresPerAccount = 5
+	maxFailuresPerIP      = 20
+	failureWindow         = 15 * time.Minute
 )
 
 func main() {
@@ -46,10 +54,30 @@ func run(logger *slog.Logger) error {
 	defer db.Close()
 
 	userRepo := repositories.NewUserRepository(db)
-	router := routes.NewRouter(
-		controllers.NewUserHandler(userRepo, logger),
-		controllers.NewHealthHandler(db, logger),
-	)
+	sessionRepo := repositories.NewSessionRepository(db)
+
+	cookie := controllers.CookieSettings{Secure: cfg.CookieSecure, SameSite: cfg.CookieSameSite, TTL: cfg.SessionTTL}
+	accountLimiter := ratelimit.New(maxFailuresPerAccount, failureWindow)
+	limits := controllers.AuthLimits{
+		PerAccount: accountLimiter,
+		PerIP:      ratelimit.New(maxFailuresPerIP, failureWindow),
+		TrustProxy: cfg.TrustProxy,
+	}
+
+	router, err := routes.NewRouter(routes.Deps{
+		Auth:           controllers.NewAuthHandler(userRepo, sessionRepo, cookie, limits, logger),
+		Users:          controllers.NewUserHandler(userRepo, sessionRepo, cookie, accountLimiter, logger),
+		Health:         controllers.NewHealthHandler(db, logger),
+		Sessions:       sessionRepo,
+		AllowedOrigins: cfg.AllowedOrigins,
+		Logger:         logger,
+	})
+	if err != nil {
+		return fmt.Errorf("montar rotas: %w", err)
+	}
+	if !cfg.CookieSecure {
+		logger.Warn("COOKIE_SECURE=false: use apenas em desenvolvimento local (http)")
+	}
 
 	// Timeouts evitam que clientes lentos ou travados prendam conexões para sempre.
 	srv := &http.Server{

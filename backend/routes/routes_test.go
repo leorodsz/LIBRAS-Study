@@ -7,71 +7,95 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"libras_study/controllers"
+	"libras_study/middlewares"
 	"libras_study/models"
+	"libras_study/ratelimit"
 	"libras_study/repositories"
 	"libras_study/routes"
 	"libras_study/services"
 )
 
-// fakeUserRepo guarda usuários em memória, no lugar do MySQL.
-type fakeUserRepo struct {
+// ---------- repositórios falsos (no lugar do MySQL) ----------
+
+// fakeUsers guarda usuários em memória. Password guarda o HASH, como no banco.
+type fakeUsers struct {
 	users  map[int64]models.User
 	nextID int64
 	err    error // se definido, todo método devolve esse erro (simula falha do banco)
 }
 
-func newFakeRepo() *fakeUserRepo {
-	return &fakeUserRepo{users: map[int64]models.User{}, nextID: 1}
+func newFakeUsers() *fakeUsers {
+	return &fakeUsers{users: map[int64]models.User{}, nextID: 1}
 }
 
-// add cadastra um usuário direto no fake e devolve o id.
-func (f *fakeUserRepo) add(nome, email, senha string) int64 {
-	id := f.nextID
-	f.nextID++
-	f.users[id] = models.User{Id: strconv.FormatInt(id, 10), Nome: nome, Email: email, Password: senha}
-	return id
-}
-
-func (f *fakeUserRepo) Create(_ context.Context, u models.User) (int64, error) {
+func (f *fakeUsers) Create(_ context.Context, u models.User) (int64, error) {
 	if f.err != nil {
 		return 0, f.err
 	}
-	return f.add(u.Nome, u.Email, u.Password), nil
+	u.Id = f.nextID
+	f.nextID++
+	f.users[u.Id] = u
+	return u.Id, nil
 }
 
-func (f *fakeUserRepo) FindByEmail(_ context.Context, email string) (models.User, error) {
+func (f *fakeUsers) FindByID(_ context.Context, id int64) (models.User, error) {
 	if f.err != nil {
 		return models.User{}, f.err
 	}
-	for _, u := range f.users {
-		if u.Email == email {
-			return u, nil // devolve com senha de propósito: o handler é que não pode expor
-		}
+	u, ok := f.users[id]
+	if !ok {
+		return models.User{}, repositories.ErrNotFound
 	}
-	return models.User{}, repositories.ErrNotFound
+	u.Password = "" // o repositório real nunca seleciona a senha
+	return u, nil
 }
 
-func (f *fakeUserRepo) Update(_ context.Context, id int64, u models.User) error {
+func (f *fakeUsers) FindCredentialsByEmail(_ context.Context, email string) (int64, string, error) {
 	if f.err != nil {
-		return f.err
+		return 0, "", f.err
 	}
-	if _, ok := f.users[id]; !ok {
+	for id, u := range f.users {
+		if u.Email == email {
+			return id, u.Password, nil
+		}
+	}
+	return 0, "", repositories.ErrNotFound
+}
+
+func (f *fakeUsers) FindPasswordHashByID(_ context.Context, id int64) (string, error) {
+	u, ok := f.users[id]
+	if !ok {
+		return "", repositories.ErrNotFound
+	}
+	return u.Password, nil
+}
+
+func (f *fakeUsers) UpdateProfile(_ context.Context, id int64, nome, email string) error {
+	u, ok := f.users[id]
+	if !ok {
 		return repositories.ErrNotFound
 	}
-	u.Id = strconv.FormatInt(id, 10)
+	u.Nome, u.Email = nome, email
 	f.users[id] = u
 	return nil
 }
 
-func (f *fakeUserRepo) Delete(_ context.Context, id int64) error {
-	if f.err != nil {
-		return f.err
+func (f *fakeUsers) UpdatePassword(_ context.Context, id int64, hash string) error {
+	u, ok := f.users[id]
+	if !ok {
+		return repositories.ErrNotFound
 	}
+	u.Password = hash
+	f.users[id] = u
+	return nil
+}
+
+func (f *fakeUsers) Delete(_ context.Context, id int64) error {
 	if _, ok := f.users[id]; !ok {
 		return repositories.ErrNotFound
 	}
@@ -79,11 +103,11 @@ func (f *fakeUserRepo) Delete(_ context.Context, id int64) error {
 	return nil
 }
 
-func (f *fakeUserRepo) EmailExists(ctx context.Context, email string) (bool, error) {
+func (f *fakeUsers) EmailExists(ctx context.Context, email string) (bool, error) {
 	return f.EmailExistsForOtherUser(ctx, email, 0)
 }
 
-func (f *fakeUserRepo) EmailExistsForOtherUser(_ context.Context, email string, id int64) (bool, error) {
+func (f *fakeUsers) EmailExistsForOtherUser(_ context.Context, email string, id int64) (bool, error) {
 	if f.err != nil {
 		return false, f.err
 	}
@@ -95,26 +119,167 @@ func (f *fakeUserRepo) EmailExistsForOtherUser(_ context.Context, email string, 
 	return false, nil
 }
 
+type fakeSession struct {
+	userID    int64
+	expiresAt time.Time
+}
+
+// fakeSessions guarda sessões por HASH do token, como no banco.
+type fakeSessions struct {
+	byHash map[string]fakeSession
+	users  *fakeUsers // para simular o ON DELETE CASCADE
+}
+
+func (f *fakeSessions) Create(_ context.Context, userID int64, tokenHash string, expiresAt time.Time) error {
+	f.byHash[tokenHash] = fakeSession{userID: userID, expiresAt: expiresAt}
+	return nil
+}
+
+func (f *fakeSessions) FindUserID(_ context.Context, tokenHash string) (int64, error) {
+	s, ok := f.byHash[tokenHash]
+	if !ok || !time.Now().Before(s.expiresAt) {
+		return 0, repositories.ErrNotFound
+	}
+	if _, alive := f.users.users[s.userID]; !alive { // cascade
+		return 0, repositories.ErrNotFound
+	}
+	return s.userID, nil
+}
+
+func (f *fakeSessions) Delete(_ context.Context, tokenHash string) error {
+	delete(f.byHash, tokenHash)
+	return nil
+}
+
+func (f *fakeSessions) DeleteOthers(_ context.Context, userID int64, keep string) error {
+	for h, s := range f.byHash {
+		if s.userID == userID && h != keep {
+			delete(f.byHash, h)
+		}
+	}
+	return nil
+}
+
+func (f *fakeSessions) DeleteExpired(_ context.Context, userID int64) error {
+	for h, s := range f.byHash {
+		if s.userID == userID && !time.Now().Before(s.expiresAt) {
+			delete(f.byHash, h)
+		}
+	}
+	return nil
+}
+
+func (f *fakeSessions) countFor(userID int64) int {
+	n := 0
+	for _, s := range f.byHash {
+		if s.userID == userID {
+			n++
+		}
+	}
+	return n
+}
+
 type fakePinger struct{ err error }
 
 func (p fakePinger) PingContext(context.Context) error { return p.err }
 
-const validPassword = "senhaForte#1"
+// ---------- ambiente de teste ----------
 
-func newTestRouter(repo *fakeUserRepo, pingErr error) http.Handler {
-	logger := slog.New(slog.DiscardHandler)
-	return routes.NewRouter(
-		controllers.NewUserHandler(repo, logger),
-		controllers.NewHealthHandler(fakePinger{err: pingErr}, logger),
-	)
+const (
+	validPassword = "senhaForte#1"
+	allowedOrigin = "https://app.librasstudy.test"
+)
+
+type testEnv struct {
+	t        *testing.T
+	router   http.Handler
+	users    *fakeUsers
+	sessions *fakeSessions
 }
 
-func do(t *testing.T, h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+func newEnv(t *testing.T) *testEnv {
+	return newEnvWithPing(t, nil)
+}
+
+func newEnvWithPing(t *testing.T, pingErr error) *testEnv {
 	t.Helper()
+	logger := slog.New(slog.DiscardHandler)
+	users := newFakeUsers()
+	sessions := &fakeSessions{byHash: map[string]fakeSession{}, users: users}
+	cookie := controllers.CookieSettings{Secure: true, SameSite: http.SameSiteLaxMode, TTL: time.Hour}
+	account := ratelimit.New(5, 15*time.Minute)
+	limits := controllers.AuthLimits{PerAccount: account, PerIP: ratelimit.New(20, 15*time.Minute)}
+
+	router, err := routes.NewRouter(routes.Deps{
+		Auth:           controllers.NewAuthHandler(users, sessions, cookie, limits, logger),
+		Users:          controllers.NewUserHandler(users, sessions, cookie, account, logger),
+		Health:         controllers.NewHealthHandler(fakePinger{err: pingErr}, logger),
+		Sessions:       sessions,
+		AllowedOrigins: []string{allowedOrigin},
+		Logger:         logger,
+	})
+	if err != nil {
+		t.Fatalf("montar rotas: %v", err)
+	}
+	return &testEnv{t: t, router: router, users: users, sessions: sessions}
+}
+
+// do envia uma requisição; cookie pode ser nil.
+func (e *testEnv) do(method, target, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
+	e.t.Helper()
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	e.router.ServeHTTP(rec, req)
 	return rec
+}
+
+// addUser cadastra direto no fake (com a senha já em hash) e devolve o id.
+func (e *testEnv) addUser(nome, email, senha string) int64 {
+	e.t.Helper()
+	hash, err := services.HashPassword(senha)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	id, _ := e.users.Create(context.Background(), models.User{Nome: nome, Email: email, Password: hash})
+	return id
+}
+
+// login faz POST /auth/login e devolve o cookie de sessão.
+func (e *testEnv) login(email, senha string) *http.Cookie {
+	e.t.Helper()
+	rec := e.do(http.MethodPost, "/auth/login", toJSON(map[string]string{"email": email, "password": senha}), nil)
+	if rec.Code != http.StatusOK {
+		e.t.Fatalf("login: status = %d, esperado 200 (corpo: %s)", rec.Code, rec.Body)
+	}
+	c := sessionCookie(rec)
+	if c == nil {
+		e.t.Fatal("login não devolveu cookie de sessão")
+	}
+	return c
+}
+
+func sessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == middlewares.SessionCookieName {
+			return c
+		}
+	}
+	return nil
+}
+
+func toJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func userJSON(nome, email, senha string) string {
+	return toJSON(map[string]string{"nome": nome, "email": email, "password": senha})
 }
 
 // assertError confere status, Content-Type e o código no JSON de erro.
@@ -143,214 +308,423 @@ func assertError(t *testing.T, rec *httptest.ResponseRecorder, status int, code 
 	}
 }
 
-func userJSON(nome, email, senha string) string {
-	b, _ := json.Marshal(map[string]string{"nome": nome, "email": email, "password": senha})
-	return string(b)
-}
+// ---------- POST /auth/register ----------
 
-// ---------- POST /create-user ----------
-
-func TestCreateUser(t *testing.T) {
-	repo := newFakeRepo()
-	rec := do(t, newTestRouter(repo, nil), http.MethodPost, "/create-user", userJSON("Ana", "ana@example.com", validPassword))
-
+func TestRegister(t *testing.T) {
+	e := newEnv(t)
+	rec := e.do(http.MethodPost, "/auth/register", userJSON("  Ana  ", " Ana@Example.COM ", validPassword), nil)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, esperado 201 (corpo: %s)", rec.Code, rec.Body)
 	}
-	if len(repo.users) != 1 {
-		t.Fatalf("esperava 1 usuário salvo, há %d", len(repo.users))
+	if strings.Contains(rec.Body.String(), "password") || strings.Contains(rec.Body.String(), validPassword) {
+		t.Errorf("a senha não pode aparecer na resposta: %s", rec.Body)
 	}
-	assertPasswordHashed(t, repo.users[1].Password, validPassword)
-}
 
-func TestCreateUserNormalizesEmail(t *testing.T) {
-	repo := newFakeRepo()
-	rec := do(t, newTestRouter(repo, nil), http.MethodPost, "/create-user", userJSON("  Ana  ", "  Ana@Example.COM ", validPassword))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status = %d, esperado 201 (corpo: %s)", rec.Code, rec.Body)
+	stored := e.users.users[1]
+	if stored.Nome != "Ana" || stored.Email != "ana@example.com" {
+		t.Errorf("nome/e-mail não normalizados: %+v", stored)
 	}
-	if u := repo.users[1]; u.Email != "ana@example.com" || u.Nome != "Ana" {
-		t.Errorf("nome/e-mail não normalizados: %+v", u)
+	if stored.Password == validPassword || !services.CheckPassword(stored.Password, validPassword) {
+		t.Error("a senha deveria ser salva como hash bcrypt, nunca em texto puro")
 	}
-}
-
-// assertPasswordHashed garante que o que foi para o "banco" é um hash bcrypt
-// da senha, e nunca a senha em texto puro.
-func assertPasswordHashed(t *testing.T, stored, plain string) {
-	t.Helper()
-	if stored == plain {
-		t.Fatal("a senha foi salva em texto puro")
-	}
-	if !services.CheckPassword(stored, plain) {
-		t.Errorf("o valor salvo não é um hash bcrypt válido da senha: %q", stored)
+	if sessionCookie(rec) != nil {
+		t.Error("cadastro não deve iniciar sessão; o login é separado")
 	}
 }
 
-func TestCreateUserInvalidJSON(t *testing.T) {
-	rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodPost, "/create-user", "{nome:")
-	assertError(t, rec, http.StatusBadRequest, "INVALID_JSON")
-}
+func TestRegisterErrors(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
 
-func TestCreateUserValidationError(t *testing.T) {
-	tests := map[string]string{
-		"email inválido": userJSON("Ana", "nao-e-email", validPassword),
-		"sem nome":       userJSON("", "ana@example.com", validPassword),
-		"senha fraca":    userJSON("Ana", "ana@example.com", "123"),
-	}
-	for name, body := range tests {
-		t.Run(name, func(t *testing.T) {
-			rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodPost, "/create-user", body)
-			assertError(t, rec, http.StatusBadRequest, "VALIDATION_ERROR")
-		})
-	}
-}
+	assertError(t, e.do(http.MethodPost, "/auth/register", "{nome:", nil), http.StatusBadRequest, "INVALID_JSON")
+	assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Ana", "nao-e-email", validPassword), nil), http.StatusBadRequest, "VALIDATION_ERROR")
+	assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Ana", "outra@example.com", "123"), nil), http.StatusBadRequest, "VALIDATION_ERROR")
+	assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Outra", "ana@example.com", validPassword), nil), http.StatusConflict, "EMAIL_ALREADY_EXISTS")
 
-func TestCreateUserEmailTaken(t *testing.T) {
-	repo := newFakeRepo()
-	repo.add("Ana", "ana@example.com", validPassword)
-
-	rec := do(t, newTestRouter(repo, nil), http.MethodPost, "/create-user", userJSON("Outra", "ana@example.com", validPassword))
-	assertError(t, rec, http.StatusConflict, "EMAIL_ALREADY_EXISTS")
-}
-
-func TestCreateUserBodyTooLarge(t *testing.T) {
 	big := `{"nome":"` + strings.Repeat("a", 2<<20) + `"}`
-	rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodPost, "/create-user", big)
-	assertError(t, rec, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE")
+	assertError(t, e.do(http.MethodPost, "/auth/register", big, nil), http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE")
 }
 
-func TestCreateUserInternalErrorDoesNotLeak(t *testing.T) {
-	repo := newFakeRepo()
-	repo.err = errors.New("dial tcp 10.0.0.1:3306: segredo interno")
+func TestRegisterDatabaseErrorDoesNotLeakDetails(t *testing.T) {
+	e := newEnv(t)
+	e.users.err = errors.New("Error 1045: Access denied for user 'root'")
 
-	rec := do(t, newTestRouter(repo, nil), http.MethodPost, "/create-user", userJSON("Ana", "ana@example.com", validPassword))
+	rec := e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", validPassword), nil)
 	assertError(t, rec, http.StatusInternalServerError, "INTERNAL_ERROR")
-	if strings.Contains(rec.Body.String(), "segredo") {
+	if strings.Contains(rec.Body.String(), "1045") || strings.Contains(rec.Body.String(), "root") {
 		t.Errorf("detalhe interno vazou para o cliente: %s", rec.Body)
 	}
 }
 
-// ---------- GET /get-user ----------
+// ---------- POST /auth/login ----------
 
-func TestGetUser(t *testing.T) {
-	repo := newFakeRepo()
-	repo.add("Ana", "ana@example.com", validPassword)
+func TestLoginSetsSecureCookieAndStoresOnlyHash(t *testing.T) {
+	e := newEnv(t)
+	id := e.addUser("Ana", "ana@example.com", validPassword)
 
-	rec := do(t, newTestRouter(repo, nil), http.MethodGet, "/get-user?email=ana@example.com", "")
+	rec := e.do(http.MethodPost, "/auth/login", toJSON(map[string]string{"email": "ANA@example.com", "password": validPassword}), nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, esperado 200 (corpo: %s)", rec.Code, rec.Body)
 	}
+	if !strings.Contains(rec.Body.String(), `"nome":"Ana"`) {
+		t.Errorf("resposta deveria trazer o usuário: %s", rec.Body)
+	}
 
-	var got map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("resposta não é JSON: %v", err)
+	c := sessionCookie(rec)
+	if c == nil {
+		t.Fatal("cookie de sessão não enviado")
 	}
-	if got["email"] != "ana@example.com" || got["nome"] != "Ana" {
-		t.Errorf("resposta inesperada: %v", got)
+	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 3600 {
+		t.Errorf("atributos do cookie inseguros/incorretos: %+v", c)
 	}
-	if _, has := got["password"]; has || strings.Contains(rec.Body.String(), validPassword) {
-		t.Errorf("a senha não pode aparecer na resposta: %s", rec.Body)
+	if _, raw := e.sessions.byHash[c.Value]; raw {
+		t.Error("o token puro não pode ser salvo no banco, só o hash")
+	}
+	if _, ok := e.sessions.byHash[services.HashSessionToken(c.Value)]; !ok || e.sessions.countFor(id) != 1 {
+		t.Error("sessão deveria estar salva pelo hash do token")
 	}
 }
 
-func TestGetUserBadRequest(t *testing.T) {
-	for _, target := range []string{"/get-user", "/get-user?email=nao-e-email"} {
-		rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodGet, target, "")
-		assertError(t, rec, http.StatusBadRequest, "VALIDATION_ERROR")
+func TestLoginInvalidCredentialsAreIndistinguishable(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+
+	wrongPass := e.do(http.MethodPost, "/auth/login", toJSON(map[string]string{"email": "ana@example.com", "password": "errada#123"}), nil)
+	unknown := e.do(http.MethodPost, "/auth/login", toJSON(map[string]string{"email": "ninguem@example.com", "password": "errada#123"}), nil)
+	badFormat := e.do(http.MethodPost, "/auth/login", toJSON(map[string]string{"email": "nao-e-email", "password": "errada#123"}), nil)
+
+	for _, rec := range []*httptest.ResponseRecorder{wrongPass, unknown, badFormat} {
+		assertError(t, rec, http.StatusUnauthorized, "INVALID_CREDENTIALS")
+		if sessionCookie(rec) != nil {
+			t.Error("login com falha não pode enviar cookie de sessão")
+		}
+	}
+	if wrongPass.Body.String() != unknown.Body.String() {
+		t.Error("senha errada e e-mail inexistente devem ter a mesma resposta (não revelar contas)")
 	}
 }
 
-func TestGetUserNotFound(t *testing.T) {
-	rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodGet, "/get-user?email=ninguem@example.com", "")
-	assertError(t, rec, http.StatusNotFound, "USER_NOT_FOUND")
+func TestLoginRequiresFields(t *testing.T) {
+	e := newEnv(t)
+	assertError(t, e.do(http.MethodPost, "/auth/login", `{"email":"ana@example.com"}`, nil), http.StatusBadRequest, "VALIDATION_ERROR")
+	assertError(t, e.do(http.MethodPost, "/auth/login", "{x", nil), http.StatusBadRequest, "INVALID_JSON")
 }
 
-// ---------- PUT /update-user ----------
+func TestLoginRateLimitPerAccount(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+	wrong := toJSON(map[string]string{"email": "ana@example.com", "password": "errada#123"})
 
-func TestUpdateUser(t *testing.T) {
-	repo := newFakeRepo()
-	id := repo.add("Ana", "ana@example.com", validPassword)
+	for i := 0; i < 5; i++ {
+		assertError(t, e.do(http.MethodPost, "/auth/login", wrong, nil), http.StatusUnauthorized, "INVALID_CREDENTIALS")
+	}
+	// Bloqueado mesmo com a senha certa, até a janela acabar.
+	rec := e.do(http.MethodPost, "/auth/login", toJSON(map[string]string{"email": "ana@example.com", "password": validPassword}), nil)
+	assertError(t, rec, http.StatusTooManyRequests, "TOO_MANY_REQUESTS")
+	if rec.Header().Get("Retry-After") == "" {
+		t.Error("429 deveria trazer o header Retry-After")
+	}
+}
 
-	// Manter o próprio e-mail é permitido.
-	rec := do(t, newTestRouter(repo, nil), http.MethodPut, "/update-user?id="+strconv.FormatInt(id, 10), userJSON("Ana Maria", "ana@example.com", validPassword))
+func TestLoginReplacesPreviousSession(t *testing.T) {
+	e := newEnv(t)
+	id := e.addUser("Ana", "ana@example.com", validPassword)
+	first := e.login("ana@example.com", validPassword)
+
+	rec := e.do(http.MethodPost, "/auth/login", toJSON(map[string]string{"email": "ana@example.com", "password": validPassword}), first)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, esperado 200 (corpo: %s)", rec.Code, rec.Body)
+		t.Fatalf("status = %d", rec.Code)
 	}
-	if repo.users[id].Nome != "Ana Maria" {
-		t.Errorf("nome não foi atualizado: %+v", repo.users[id])
+	if e.sessions.countFor(id) != 1 {
+		t.Errorf("o novo login deveria encerrar a sessão anterior deste navegador; há %d", e.sessions.countFor(id))
 	}
-	assertPasswordHashed(t, repo.users[id].Password, validPassword)
+	assertError(t, e.do(http.MethodGet, "/me", "", first), http.StatusUnauthorized, "UNAUTHORIZED")
 }
 
-func TestUpdateUserNotFound(t *testing.T) {
-	rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodPut, "/update-user?id=99", userJSON("Ana", "ana@example.com", validPassword))
-	assertError(t, rec, http.StatusNotFound, "USER_NOT_FOUND")
-}
+// ---------- proteção das rotas ----------
 
-func TestUpdateUserEmailOfAnotherUser(t *testing.T) {
-	repo := newFakeRepo()
-	id := repo.add("Ana", "ana@example.com", validPassword)
-	repo.add("Bia", "bia@example.com", validPassword)
+func TestProtectedRoutesRequireSession(t *testing.T) {
+	e := newEnv(t)
+	id := e.addUser("Ana", "ana@example.com", validPassword)
 
-	rec := do(t, newTestRouter(repo, nil), http.MethodPut, "/update-user?id="+strconv.FormatInt(id, 10), userJSON("Ana", "bia@example.com", validPassword))
-	assertError(t, rec, http.StatusConflict, "EMAIL_ALREADY_EXISTS")
-}
+	expiredToken, expiredHash, _ := services.NewSessionToken()
+	e.sessions.byHash[expiredHash] = fakeSession{userID: id, expiresAt: time.Now().Add(-time.Minute)}
 
-func TestUpdateUserInvalidID(t *testing.T) {
-	for _, target := range []string{"/update-user", "/update-user?id=abc", "/update-user?id=0"} {
-		rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodPut, target, userJSON("Ana", "ana@example.com", validPassword))
-		assertError(t, rec, http.StatusBadRequest, "INVALID_ID")
+	cookies := map[string]*http.Cookie{
+		"sem cookie":           nil,
+		"token inventado":      {Name: middlewares.SessionCookieName, Value: "token-que-nao-existe"},
+		"sessão expirada":      {Name: middlewares.SessionCookieName, Value: expiredToken},
+		"cookie de outro nome": {Name: "outro", Value: expiredToken},
+	}
+	routesToCheck := []struct{ method, target, body string }{
+		{http.MethodGet, "/me", ""},
+		{http.MethodPut, "/me", `{"nome":"X","email":"x@example.com"}`},
+		{http.MethodPut, "/me/password", `{"currentPassword":"a","newPassword":"b"}`},
+		{http.MethodDelete, "/me", `{"currentPassword":"a"}`},
+	}
+	for name, c := range cookies {
+		for _, rt := range routesToCheck {
+			rec := e.do(rt.method, rt.target, rt.body, c)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s %s (%s): status = %d, esperado 401", rt.method, rt.target, name, rec.Code)
+			}
+		}
+	}
+	if _, ok := e.users.users[id]; !ok {
+		t.Error("nenhuma requisição sem sessão válida pode alterar dados")
 	}
 }
 
-func TestUpdateUserValidationError(t *testing.T) {
-	repo := newFakeRepo()
-	id := repo.add("Ana", "ana@example.com", validPassword)
-
-	rec := do(t, newTestRouter(repo, nil), http.MethodPut, "/update-user?id="+strconv.FormatInt(id, 10), userJSON("", "ana@example.com", validPassword))
-	assertError(t, rec, http.StatusBadRequest, "VALIDATION_ERROR")
+func TestOldUnprotectedRoutesWereRemoved(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+	for _, rt := range []struct{ method, target string }{
+		{http.MethodPost, "/create-user"},
+		{http.MethodGet, "/get-user?email=ana@example.com"},
+		{http.MethodPut, "/update-user?id=1"},
+		{http.MethodDelete, "/delete-user?id=1"},
+	} {
+		if rec := e.do(rt.method, rt.target, "", nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s: status = %d, esperado 404 (rota antiga deve sumir)", rt.method, rt.target, rec.Code)
+		}
+	}
+	if len(e.users.users) != 1 {
+		t.Error("rotas antigas não podem alterar usuários")
+	}
 }
 
-// ---------- DELETE /delete-user ----------
+// ---------- GET /me ----------
 
-func TestDeleteUser(t *testing.T) {
-	repo := newFakeRepo()
-	id := repo.add("Ana", "ana@example.com", validPassword)
+func TestMeReturnsOnlyOwnUser(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+	e.addUser("Bia", "bia@example.com", validPassword)
+	bia := e.login("bia@example.com", validPassword)
 
-	rec := do(t, newTestRouter(repo, nil), http.MethodDelete, "/delete-user?id="+strconv.FormatInt(id, 10), "")
+	rec := e.do(http.MethodGet, "/me", "", bia)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, esperado 200 (corpo: %s)", rec.Code, rec.Body)
+		t.Fatalf("status = %d (corpo: %s)", rec.Code, rec.Body)
 	}
-	if _, still := repo.users[id]; still {
-		t.Error("usuário deveria ter sido removido")
+	body := rec.Body.String()
+	if !strings.Contains(body, "bia@example.com") || strings.Contains(body, "ana@example.com") {
+		t.Errorf("/me deveria trazer só a própria conta: %s", body)
 	}
-}
-
-func TestDeleteUserNotFound(t *testing.T) {
-	rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodDelete, "/delete-user?id=42", "")
-	assertError(t, rec, http.StatusNotFound, "USER_NOT_FOUND")
-}
-
-func TestDeleteUserInvalidID(t *testing.T) {
-	for _, target := range []string{"/delete-user", "/delete-user?id=-1"} {
-		rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodDelete, target, "")
-		assertError(t, rec, http.StatusBadRequest, "INVALID_ID")
+	if strings.Contains(body, "password") || strings.Contains(body, "$2a$") {
+		t.Errorf("senha/hash não podem aparecer: %s", body)
 	}
 }
 
-// ---------- roteamento ----------
+// ---------- PUT /me ----------
+
+func TestUpdateMe(t *testing.T) {
+	e := newEnv(t)
+	id := e.addUser("Ana", "ana@example.com", validPassword)
+	e.addUser("Bia", "bia@example.com", validPassword)
+	c := e.login("ana@example.com", validPassword)
+
+	// Só o nome: não precisa de senha.
+	rec := e.do(http.MethodPut, "/me", `{"nome":"Ana Maria","email":"ana@example.com"}`, c)
+	if rec.Code != http.StatusOK || e.users.users[id].Nome != "Ana Maria" {
+		t.Fatalf("troca de nome falhou: %d %s", rec.Code, rec.Body)
+	}
+
+	// Trocar e-mail exige a senha atual.
+	assertError(t, e.do(http.MethodPut, "/me", `{"nome":"Ana","email":"nova@example.com"}`, c), http.StatusBadRequest, "VALIDATION_ERROR")
+	assertError(t, e.do(http.MethodPut, "/me", `{"nome":"Ana","email":"nova@example.com","currentPassword":"errada#123"}`, c), http.StatusForbidden, "WRONG_PASSWORD")
+	assertError(t, e.do(http.MethodPut, "/me", toJSON(map[string]string{"nome": "Ana", "email": "bia@example.com", "currentPassword": validPassword}), c), http.StatusConflict, "EMAIL_ALREADY_EXISTS")
+	assertError(t, e.do(http.MethodPut, "/me", `{"nome":"","email":"ana@example.com"}`, c), http.StatusBadRequest, "VALIDATION_ERROR")
+
+	rec = e.do(http.MethodPut, "/me", toJSON(map[string]string{"nome": "Ana", "email": "Nova@Example.com", "currentPassword": validPassword}), c)
+	if rec.Code != http.StatusOK || e.users.users[id].Email != "nova@example.com" {
+		t.Fatalf("troca de e-mail falhou: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestUpdateMeIgnoresIDInBody(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+	biaID := e.addUser("Bia", "bia@example.com", validPassword)
+	ana := e.login("ana@example.com", validPassword)
+
+	// Tentativa de alterar a Bia informando o id dela: deve alterar só a Ana.
+	e.do(http.MethodPut, "/me", toJSON(map[string]any{"id": biaID, "nome": "Hackeada", "email": "ana@example.com"}), ana)
+	if e.users.users[biaID].Nome != "Bia" {
+		t.Error("um usuário não pode alterar a conta de outro")
+	}
+}
+
+// ---------- PUT /me/password ----------
+
+func TestChangePassword(t *testing.T) {
+	e := newEnv(t)
+	id := e.addUser("Ana", "ana@example.com", validPassword)
+	current := e.login("ana@example.com", validPassword)
+	other := e.login("ana@example.com", validPassword) // outro dispositivo
+
+	assertError(t, e.do(http.MethodPut, "/me/password", `{"currentPassword":"errada#123","newPassword":"novaSenha#2"}`, current), http.StatusForbidden, "WRONG_PASSWORD")
+	assertError(t, e.do(http.MethodPut, "/me/password", toJSON(map[string]string{"currentPassword": validPassword, "newPassword": "fraca"}), current), http.StatusBadRequest, "VALIDATION_ERROR")
+	assertError(t, e.do(http.MethodPut, "/me/password", `{"newPassword":"novaSenha#2"}`, current), http.StatusBadRequest, "VALIDATION_ERROR")
+
+	rec := e.do(http.MethodPut, "/me/password", toJSON(map[string]string{"currentPassword": validPassword, "newPassword": "novaSenha#2"}), current)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d (corpo: %s)", rec.Code, rec.Body)
+	}
+
+	if !services.CheckPassword(e.users.users[id].Password, "novaSenha#2") {
+		t.Error("nova senha não foi salva como hash")
+	}
+	if e.do(http.MethodGet, "/me", "", current).Code != http.StatusOK {
+		t.Error("a sessão atual deve continuar válida")
+	}
+	assertError(t, e.do(http.MethodGet, "/me", "", other), http.StatusUnauthorized, "UNAUTHORIZED")
+	assertError(t, e.do(http.MethodPost, "/auth/login", toJSON(map[string]string{"email": "ana@example.com", "password": validPassword}), nil), http.StatusUnauthorized, "INVALID_CREDENTIALS")
+	e.login("ana@example.com", "novaSenha#2")
+}
+
+func TestCurrentPasswordGuessingIsRateLimited(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+	c := e.login("ana@example.com", validPassword)
+
+	for i := 0; i < 5; i++ {
+		e.do(http.MethodPut, "/me/password", `{"currentPassword":"errada#123","newPassword":"novaSenha#2"}`, c)
+	}
+	rec := e.do(http.MethodPut, "/me/password", toJSON(map[string]string{"currentPassword": validPassword, "newPassword": "novaSenha#2"}), c)
+	assertError(t, rec, http.StatusTooManyRequests, "TOO_MANY_REQUESTS")
+}
+
+// ---------- DELETE /me ----------
+
+func TestDeleteMe(t *testing.T) {
+	e := newEnv(t)
+	id := e.addUser("Ana", "ana@example.com", validPassword)
+	c := e.login("ana@example.com", validPassword)
+
+	assertError(t, e.do(http.MethodDelete, "/me", `{}`, c), http.StatusBadRequest, "VALIDATION_ERROR")
+	assertError(t, e.do(http.MethodDelete, "/me", `{"currentPassword":"errada#123"}`, c), http.StatusForbidden, "WRONG_PASSWORD")
+	if _, ok := e.users.users[id]; !ok {
+		t.Fatal("conta não pode ser excluída com senha errada")
+	}
+
+	rec := e.do(http.MethodDelete, "/me", toJSON(map[string]string{"currentPassword": validPassword}), c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d (corpo: %s)", rec.Code, rec.Body)
+	}
+	if _, ok := e.users.users[id]; ok {
+		t.Error("usuário deveria ter sido excluído")
+	}
+	if cleared := sessionCookie(rec); cleared == nil || cleared.MaxAge >= 0 {
+		t.Error("o cookie de sessão deveria ser apagado")
+	}
+	assertError(t, e.do(http.MethodGet, "/me", "", c), http.StatusUnauthorized, "UNAUTHORIZED")
+}
+
+// ---------- POST /auth/logout ----------
+
+func TestLogout(t *testing.T) {
+	e := newEnv(t)
+	id := e.addUser("Ana", "ana@example.com", validPassword)
+	c := e.login("ana@example.com", validPassword)
+
+	rec := e.do(http.MethodPost, "/auth/logout", "", c)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, esperado 204", rec.Code)
+	}
+	if cleared := sessionCookie(rec); cleared == nil || cleared.MaxAge >= 0 {
+		t.Error("o cookie de sessão deveria ser apagado")
+	}
+	if e.sessions.countFor(id) != 0 {
+		t.Error("a sessão deveria ser removida do banco")
+	}
+	assertError(t, e.do(http.MethodGet, "/me", "", c), http.StatusUnauthorized, "UNAUTHORIZED")
+
+	// Logout sem sessão não é erro.
+	if rec := e.do(http.MethodPost, "/auth/logout", "", nil); rec.Code != http.StatusNoContent {
+		t.Errorf("logout sem sessão: status = %d, esperado 204", rec.Code)
+	}
+}
+
+// ---------- CSRF, CORS e headers ----------
+
+func TestCSRFBlocksCrossSiteRequests(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+	c := e.login("ana@example.com", validPassword)
+
+	// Site malicioso tentando excluir a conta usando o cookie da vítima.
+	req := httptest.NewRequest(http.MethodDelete, "/me", strings.NewReader(toJSON(map[string]string{"currentPassword": validPassword})))
+	req.AddCookie(c)
+	req.Header.Set("Origin", "https://site-malicioso.example")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	rec := httptest.NewRecorder()
+	e.router.ServeHTTP(rec, req)
+	assertError(t, rec, http.StatusForbidden, "FORBIDDEN_ORIGIN")
+	if len(e.users.users) != 1 {
+		t.Fatal("requisição de outro site não pode excluir a conta")
+	}
+
+	// O frontend autorizado passa.
+	req = httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req.Header.Set("Origin", allowedOrigin)
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	rec = httptest.NewRecorder()
+	e.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("origem autorizada foi bloqueada: status = %d", rec.Code)
+	}
+}
+
+func TestCORS(t *testing.T) {
+	e := newEnv(t)
+
+	preflight := func(origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodOptions, "/me", nil)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", http.MethodPut)
+		rec := httptest.NewRecorder()
+		e.router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	ok := preflight(allowedOrigin)
+	if ok.Code != http.StatusNoContent ||
+		ok.Header().Get("Access-Control-Allow-Origin") != allowedOrigin ||
+		ok.Header().Get("Access-Control-Allow-Credentials") != "true" ||
+		!strings.Contains(ok.Header().Get("Access-Control-Allow-Methods"), "PUT") {
+		t.Errorf("preflight da origem autorizada incorreto: %d %v", ok.Code, ok.Header())
+	}
+
+	bad := preflight("https://site-malicioso.example")
+	if bad.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Error("origem não autorizada não pode receber Access-Control-Allow-Origin")
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	rec := newEnv(t).do(http.MethodGet, "/health", "", nil)
+	for header, want := range map[string]string{
+		"X-Content-Type-Options": "nosniff",
+		"X-Frame-Options":        "DENY",
+		"Cache-Control":          "no-store",
+	} {
+		if got := rec.Header().Get(header); got != want {
+			t.Errorf("%s = %q, esperado %q", header, got, want)
+		}
+	}
+}
+
+// ---------- roteamento e health ----------
 
 func TestWrongMethodReturns405(t *testing.T) {
-	tests := []struct {
-		method, target, allow string
-	}{
-		{http.MethodGet, "/create-user", "POST"},
-		{http.MethodPost, "/get-user", "GET"},
-		{http.MethodPost, "/update-user", "PUT"},
-		{http.MethodGet, "/delete-user", "DELETE"},
+	e := newEnv(t)
+	tests := []struct{ method, target, allow string }{
+		{http.MethodGet, "/auth/login", "POST"},
+		{http.MethodGet, "/auth/register", "POST"},
+		{http.MethodPost, "/me", "GET"},
+		{http.MethodGet, "/me/password", "PUT"},
 	}
 	for _, tt := range tests {
-		rec := do(t, newTestRouter(newFakeRepo(), nil), tt.method, tt.target, "")
+		rec := e.do(tt.method, tt.target, "", nil)
 		if rec.Code != http.StatusMethodNotAllowed {
 			t.Errorf("%s %s: status = %d, esperado 405", tt.method, tt.target, rec.Code)
 		}
@@ -360,15 +734,13 @@ func TestWrongMethodReturns405(t *testing.T) {
 	}
 }
 
-// ---------- GET /health ----------
-
 func TestHealth(t *testing.T) {
-	rec := do(t, newTestRouter(newFakeRepo(), nil), http.MethodGet, "/health", "")
+	rec := newEnv(t).do(http.MethodGet, "/health", "", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok"`) {
 		t.Errorf("status = %d, corpo = %s; esperado 200 com status ok", rec.Code, rec.Body)
 	}
 
-	rec = do(t, newTestRouter(newFakeRepo(), errors.New("banco fora")), http.MethodGet, "/health", "")
+	rec = newEnvWithPing(t, errors.New("banco fora")).do(http.MethodGet, "/health", "", nil)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, esperado 503", rec.Code)
 	}
