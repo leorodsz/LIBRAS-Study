@@ -46,6 +46,10 @@ Pré-requisitos: Go 1.25+ e MySQL 8.
 
 A sessão fica num cookie `HttpOnly`; o frontend deve chamar a API com `credentials: "include"` e estar listado em `ALLOWED_ORIGINS`. Em desenvolvimento local via http, use `COOKIE_SECURE=false`.
 
+### Testando pelo Postman
+
+Importe `backend/postman/LibrasStudy.postman_collection.json` (Postman → **Import**) e rode a collection inteira, em ordem. Requer as migrations aplicadas e `COOKIE_SECURE=false` no `backend/.env`. Cada execução cria um usuário de teste e o exclui no final. Mais de 2 execuções em 15 minutos esbarram no limite de tentativas de login; reinicie a API para zerar.
+
 Verificações (as mesmas exigidas antes de abrir PR):
 
 ```bash
