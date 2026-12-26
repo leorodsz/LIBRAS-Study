@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// Estes testes não usam banco de dados: EmailAlreadyExists e ValidateGetUser
-// ficam de fora de propósito.
+// Estes testes não usam banco de dados.
 
 func TestNormalizeEmail(t *testing.T) {
 	tests := []struct {

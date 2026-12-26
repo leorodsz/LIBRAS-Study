@@ -7,9 +7,9 @@ type User struct {
 	Password string `json:"password,omitempty"`
 }
 
+// UserResponse é o formato público do usuário: nunca inclui senha nem hash.
 type UserResponse struct {
-	Id       string `json:"id"`
-	Nome     string `json:"nome"`
-	Email    string `json:"email"`
-	Password string `json:"password,omitempty"`
+	Id    string `json:"id"`
+	Nome  string `json:"nome"`
+	Email string `json:"email"`
 }

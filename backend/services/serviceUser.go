@@ -1,7 +1,6 @@
 package services // Toda regra de negócio da aplicação deve ser implementada aqui
 import (
 	"fmt"
-	"libras_study/config"
 	"libras_study/models"
 	"net/mail" // lib para validação de e-mail
 	"strings"
@@ -53,19 +52,6 @@ func ValidateEmail(user *models.User) error {
 	return nil
 }
 
-func EmailAlreadyExists(email string) (bool, error) {
-	db := config.ConnectDB()
-	defer db.Close()
-
-	query := "SELECT COUNT(*) FROM users WHERE email = ?"
-	var count int
-	err := db.QueryRow(query, email).Scan(&count)
-	if err != nil {
-		return false, fmt.Errorf("Erro ao verificar duplicidade de email: %v", err)
-	}
-	return count > 0, nil
-}
-
 // ValidateRequiredFields confere se nome, e-mail e senha foram enviados.
 // Nome e e-mail só com espaços contam como vazios. A senha não é "aparada":
 // espaços fazem parte dela.
@@ -108,32 +94,13 @@ func validateUserData(user *models.User) error {
 	return nil
 }
 
-func ValidateGetUser(user *models.User) error {
-	if user.Email == "" {
-		return fmt.Errorf("Email do usuário é obrigatório")
-	}
-
-	if err := ValidateEmail(user); err != nil {
-		return fmt.Errorf("Email Inválido %v", err)
-	}
-
-	exists, err := EmailAlreadyExists(user.Email)
-	if err != nil {
-		return fmt.Errorf("Erro ao verificar email %v", err)
-	}
-	if !exists {
-		return fmt.Errorf("Usuário não encontrado")
-	}
-	return nil
-}
-
 // ValidateUpdateUser valida os dados da atualização com as mesmas regras do
 // cadastro. O ID não é conferido aqui porque vem da URL, não do corpo.
 func ValidateUpdateUser(user *models.User) error {
 	return validateUserData(user)
 }
 
-// Função que ja agrupa tudo para deixar o controller mais limpo
+// ValidateCreateUser valida os dados do cadastro (nome e e-mail ficam normalizados no user).
 func ValidateCreateUser(user *models.User) error {
 	return validateUserData(user)
 }

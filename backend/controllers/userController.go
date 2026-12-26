@@ -38,10 +38,9 @@ func NewUserHandler(repo UserRepository, logger *slog.Logger) *UserHandler {
 }
 
 // preparePassword é o ÚNICO ponto onde a senha é tratada antes de ir para o
-// banco (usado na criação e na atualização).
-// TODO: aplicar o hash (bcrypt) aqui; por enquanto a senha segue como veio.
+// banco (usado na criação e na atualização): só o hash bcrypt é salvo.
 func (h *UserHandler) preparePassword(plain string) (string, error) {
-	return plain, nil
+	return services.HashPassword(plain)
 }
 
 // CreateUser: POST /create-user
@@ -51,12 +50,8 @@ func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := services.ValidateEmail(&user); err != nil {
-		writeError(w, http.StatusBadRequest, codeValidation, "E-mail inválido")
-		return
-	}
-	// As mensagens de validação dos services são escritas para o usuário,
-	// então podem ir para a resposta.
+	// Valida e normaliza nome/e-mail. As mensagens de validação dos services
+	// são escritas para o usuário, então podem ir para a resposta.
 	if err := services.ValidateCreateUser(&user); err != nil {
 		writeError(w, http.StatusBadRequest, codeValidation, err.Error())
 		return
@@ -96,17 +91,13 @@ func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 
 // GetUser: GET /get-user?email=...
 func (h *UserHandler) GetUser(w http.ResponseWriter, r *http.Request) {
-	user := models.User{Email: r.URL.Query().Get("email")}
-	if user.Email == "" {
-		writeError(w, http.StatusBadRequest, codeValidation, "O parâmetro email é obrigatório")
-		return
-	}
-	if err := services.ValidateEmail(&user); err != nil {
-		writeError(w, http.StatusBadRequest, codeValidation, "E-mail inválido")
+	email, err := services.NormalizeEmail(r.URL.Query().Get("email"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, codeValidation, err.Error())
 		return
 	}
 
-	found, err := h.repo.FindByEmail(r.Context(), user.Email)
+	found, err := h.repo.FindByEmail(r.Context(), email)
 	if errors.Is(err, repositories.ErrNotFound) {
 		writeError(w, http.StatusNotFound, codeUserNotFound, "Usuário não encontrado")
 		return
@@ -138,15 +129,8 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	// O id vale o da URL; qualquer "id" enviado no corpo é ignorado.
 	user.Id = strconv.FormatInt(id, 10)
 
+	// Mesmas regras do cadastro (nome, e-mail normalizado e política de senha).
 	if err := services.ValidateUpdateUser(&user); err != nil {
-		writeError(w, http.StatusBadRequest, codeValidation, err.Error())
-		return
-	}
-	if err := services.ValidateEmail(&user); err != nil {
-		writeError(w, http.StatusBadRequest, codeValidation, "E-mail inválido")
-		return
-	}
-	if err := services.ValidatePassword(user.Password); err != nil {
 		writeError(w, http.StatusBadRequest, codeValidation, err.Error())
 		return
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql" // registra o driver "mysql" no database/sql
@@ -31,21 +30,4 @@ func OpenDB(ctx context.Context, cfg Config) (*sql.DB, error) {
 	}
 
 	return db, nil
-}
-
-// ConnectDB abre um pool novo a cada chamada e encerra o processo se falhar.
-//
-// Deprecated: use Load + OpenDB uma única vez no main e injete o *sql.DB.
-// Mantida apenas porque services/serviceUser.go ainda a referencia;
-// será removida na integração.
-func ConnectDB() *sql.DB {
-	cfg, err := Load()
-	if err != nil {
-		log.Fatal(err)
-	}
-	db, err := OpenDB(context.Background(), cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-	return db
 }

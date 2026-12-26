@@ -15,6 +15,7 @@ import (
 	"libras_study/models"
 	"libras_study/repositories"
 	"libras_study/routes"
+	"libras_study/services"
 )
 
 // fakeUserRepo guarda usuários em memória, no lugar do MySQL.
@@ -157,7 +158,31 @@ func TestCreateUser(t *testing.T) {
 		t.Fatalf("status = %d, esperado 201 (corpo: %s)", rec.Code, rec.Body)
 	}
 	if len(repo.users) != 1 {
-		t.Errorf("esperava 1 usuário salvo, há %d", len(repo.users))
+		t.Fatalf("esperava 1 usuário salvo, há %d", len(repo.users))
+	}
+	assertPasswordHashed(t, repo.users[1].Password, validPassword)
+}
+
+func TestCreateUserNormalizesEmail(t *testing.T) {
+	repo := newFakeRepo()
+	rec := do(t, newTestRouter(repo, nil), http.MethodPost, "/create-user", userJSON("  Ana  ", "  Ana@Example.COM ", validPassword))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, esperado 201 (corpo: %s)", rec.Code, rec.Body)
+	}
+	if u := repo.users[1]; u.Email != "ana@example.com" || u.Nome != "Ana" {
+		t.Errorf("nome/e-mail não normalizados: %+v", u)
+	}
+}
+
+// assertPasswordHashed garante que o que foi para o "banco" é um hash bcrypt
+// da senha, e nunca a senha em texto puro.
+func assertPasswordHashed(t *testing.T, stored, plain string) {
+	t.Helper()
+	if stored == plain {
+		t.Fatal("a senha foi salva em texto puro")
+	}
+	if !services.CheckPassword(stored, plain) {
+		t.Errorf("o valor salvo não é um hash bcrypt válido da senha: %q", stored)
 	}
 }
 
@@ -254,6 +279,7 @@ func TestUpdateUser(t *testing.T) {
 	if repo.users[id].Nome != "Ana Maria" {
 		t.Errorf("nome não foi atualizado: %+v", repo.users[id])
 	}
+	assertPasswordHashed(t, repo.users[id].Password, validPassword)
 }
 
 func TestUpdateUserNotFound(t *testing.T) {
