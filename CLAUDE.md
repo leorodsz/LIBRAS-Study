@@ -1,0 +1,74 @@
+# LibrasStudy — guia do repositório
+
+Plataforma web para aprender LIBRAS com feedback da câmera em tempo real. Nasceu como TCC (2024) e está sendo evoluída para um **MVP real**: custo zero de infraestrutura, arquitetura simples, mas com práticas de segurança e desenvolvimento de mercado.
+
+Idioma do projeto: **português** (código de domínio, mensagens de API, commits, docs).
+
+## Estrutura
+
+| Pasta | O que é | Situação |
+|---|---|---|
+| `backend/` | API em Go (stdlib `net/http`) + MySQL | Ativa — onde está o trabalho atual |
+| `backend/migrations/` | SQL versionado no formato goose | Fonte da verdade do esquema |
+| `backend/BACKLOG_LBS.md` | Backlog com tarefas `LBS-xxx` e critérios de aceite | Consultar antes de começar tarefa |
+| `backend/ANALISE_BACKEND.md` | Explicação didática do backend (pode estar desatualizada) | Referência de estudo |
+| `src/` | App React (create-react-app) com reconhecimento de gestos (handpose + fingerpose) | Legado — será migrado para Vite + TS + MediaPipe |
+| `index/`, `View/`, `Js/`, `img/` | Site estático antigo (landing e login) | Legado — chama uma API antiga (`localhost:7072`) que não existe mais |
+
+## Comandos
+
+Backend (rodar dentro de `backend/`):
+
+```bash
+go run .                 # sobe a API em :8080 (precisa de backend/.env — ver .env.example)
+go build ./...
+go vet ./...
+go test ./...
+gofmt -l .               # deve sair vazio
+go mod tidy
+```
+
+Migrations (goose, sem instalar dependência no projeto):
+
+```bash
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations mysql "USER:PASS@tcp(HOST:PORT)/DB?parseTime=true" status
+go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir migrations mysql "..." up
+```
+
+Frontend React (raiz): `npm install`, `npm start`. Node não está instalado na máquina de desenvolvimento atualmente.
+
+## Convenções
+
+- **Branches**: uma por tarefa do backlog, com o id: `LBS-006`. PR para `main`.
+- **Commits**: português, imperativo, descrevendo o que muda ("Adiciona hash de senha com bcrypt", "Corrige ..."). Pequenos e coerentes.
+- **Tarefa pronta** = critérios de aceite do backlog atendidos + `gofmt`, `go vet` e `go test` passando.
+- **Esquema do banco** só muda via nova migration numerada em `backend/migrations/` — nunca editar uma migration já aplicada.
+- **Testes** de handler usam `httptest` + repositório fake; `go test ./...` nunca depende de banco real.
+
+## Arquitetura do backend (alvo)
+
+`routes` (mux com padrões `"MÉTODO /path"`) → `controllers` (só HTTP: decode, status, JSON) → `services` (regras de negócio e validação) → `repositories` (SQL). O `*sql.DB` é criado **uma vez** no `main` e injetado. Erros de API no formato:
+
+```json
+{ "error": { "code": "USER_NOT_FOUND", "message": "Usuário não encontrado" } }
+```
+
+## Regras de segurança (não negociáveis)
+
+- Senha **sempre** com hash (bcrypt); nunca retornar senha nem hash em resposta ou log.
+- Erros internos → 500 com mensagem genérica; detalhe só no log do servidor.
+- SQL sempre com placeholders `?`, nunca concatenação.
+- Segredos só em variáveis de ambiente; `.env` nunca é versionado (modelo em `backend/.env.example`).
+- Limite de tamanho de corpo e timeouts no `http.Server`.
+- Vídeo da câmera é processado **apenas no navegador** — nunca enviar imagens ao servidor (diferencial de privacidade/LGPD).
+- Rotas que alteram dados de usuário precisarão de autenticação (sessão por cookie `HttpOnly`/`Secure`/`SameSite`) — pendente (LBS-015/016). Até lá, a API **não** deve ser exposta publicamente.
+
+## Senhas legadas
+
+O banco local de desenvolvimento tem usuários de teste com senha em texto puro (anteriores ao hash). Bcrypt não pode ser aplicado em SQL puro. Recomendação (pendente de decisão do dono): em desenvolvimento, apagar/recriar esses usuários de teste; não há usuários reais em produção, então não há migração de dados a fazer. Nunca alterar o banco local sem confirmar com o dono.
+
+Obs.: goose v3.30 exige Go 1.26 — o `go run` baixa essa toolchain automaticamente só para a ferramenta; o projeto continua em Go 1.25.
+
+## Direção de produto (MVP)
+
+Datilologia (alfabeto manual) com feedback por câmera + progresso do usuário. Próximas evoluções técnicas previstas: Postgres em free tier (Neon) se a hospedagem exigir, Vite + TypeScript, MediaPipe HandLandmarker com classificador treinado em landmarks, deploy gratuito (Cloudflare Pages/Vercel + Render/Koyeb).
