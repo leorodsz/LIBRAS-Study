@@ -209,9 +209,10 @@ func (h *UserHandler) loadUser(w http.ResponseWriter, r *http.Request, id int64)
 // limite de tentativas. Se falhar, já responde (403, 429 ou 500).
 func (h *UserHandler) verifyCurrentPassword(w http.ResponseWriter, r *http.Request, userID int64, plain string) bool {
 	key := "user:" + strconv.FormatInt(userID, 10)
-	if tooManyAttempts(w, h.limiter, key) {
+	if !acquireAttempt(w, h.limiter, key) {
 		return false
 	}
+	defer h.limiter.Release(key)
 	hash, err := h.users.FindPasswordHashByID(r.Context(), userID)
 	if err != nil {
 		respond.InternalError(w, r, h.logger, "erro ao buscar senha atual", err)

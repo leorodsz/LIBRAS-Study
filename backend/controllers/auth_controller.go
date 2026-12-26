@@ -116,9 +116,14 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	accountKey := "email:" + email
 	ipKey := "ip:" + clientIP(r, h.limits.TrustProxy)
-	if tooManyAttempts(w, h.limits.PerAccount, accountKey) || tooManyAttempts(w, h.limits.PerIP, ipKey) {
+	if !acquireAttempt(w, h.limits.PerAccount, accountKey) {
 		return
 	}
+	defer h.limits.PerAccount.Release(accountKey)
+	if !acquireAttempt(w, h.limits.PerIP, ipKey) {
+		return
+	}
+	defer h.limits.PerIP.Release(ipKey)
 	fail := func() {
 		h.limits.PerAccount.Fail(accountKey)
 		h.limits.PerIP.Fail(ipKey)
@@ -225,16 +230,18 @@ func clearSessionCookie(w http.ResponseWriter, cs CookieSettings) {
 	})
 }
 
-// tooManyAttempts responde 429 (com Retry-After) se a chave estiver bloqueada.
-func tooManyAttempts(w http.ResponseWriter, l *ratelimit.Limiter, key string) bool {
-	blocked, wait := l.Blocked(key)
-	if !blocked {
-		return false
+// acquireAttempt reserva uma tentativa para a chave, ou responde 429 (com
+// Retry-After) se o limite foi atingido. Se devolver true, quem chamou deve
+// chamar Release.
+func acquireAttempt(w http.ResponseWriter, l *ratelimit.Limiter, key string) bool {
+	ok, wait := l.Acquire(key)
+	if ok {
+		return true
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 	respond.Error(w, http.StatusTooManyRequests, respond.CodeTooManyRequests,
-		"Muitas tentativas. Aguarde alguns minutos e tente novamente.")
-	return true
+		"Muitas tentativas. Aguarde um pouco e tente novamente.")
+	return false
 }
 
 // clientIP descobre o IP de quem fez a requisição. Atrás de um proxy confiável

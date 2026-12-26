@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -423,6 +425,60 @@ func TestLoginRateLimitPerAccount(t *testing.T) {
 	assertError(t, rec, http.StatusTooManyRequests, "TOO_MANY_REQUESTS")
 	if rec.Header().Get("Retry-After") == "" {
 		t.Error("429 deveria trazer o header Retry-After")
+	}
+}
+
+// burst dispara n requisições ao mesmo tempo e conta as respostas por status.
+func burst(n int, send func(i int) int) map[int]int {
+	codes := make([]int, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() {
+			<-start
+			codes[i] = send(i)
+		})
+	}
+	close(start)
+	wg.Wait()
+	count := map[int]int{}
+	for _, c := range codes {
+		count[c]++
+	}
+	return count
+}
+
+// Regressão: em rajada, todas as tentativas passavam pela checagem antes de a
+// primeira falha ser contada.
+func TestRateLimitHoldsUnderConcurrentAttempts(t *testing.T) {
+	const n = 40
+	tests := []struct {
+		name    string
+		allowed int // status de uma tentativa que chegou a verificar a senha
+		max     int
+		send    func(e *testEnv, c *http.Cookie, i int) int
+	}{
+		{"login na mesma conta", http.StatusUnauthorized, 5, func(e *testEnv, _ *http.Cookie, _ int) int {
+			return e.do(http.MethodPost, "/auth/login", `{"email":"ana@example.com","password":"errada#123"}`, nil).Code
+		}},
+		{"login em várias contas do mesmo IP", http.StatusUnauthorized, 20, func(e *testEnv, _ *http.Cookie, i int) int {
+			return e.do(http.MethodPost, "/auth/login", fmt.Sprintf(`{"email":"u%d@example.com","password":"errada#123"}`, i), nil).Code
+		}},
+		{"senha atual", http.StatusForbidden, 5, func(e *testEnv, c *http.Cookie, _ int) int {
+			return e.do(http.MethodPut, "/me/password", `{"currentPassword":"errada#123","newPassword":"novaSenha#2"}`, c).Code
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.addUser("Ana", "ana@example.com", validPassword)
+			c := e.login("ana@example.com", validPassword)
+
+			got := burst(n, func(i int) int { return tt.send(e, c, i) })
+			if got[tt.allowed] == 0 || got[tt.allowed] > tt.max || got[tt.allowed]+got[http.StatusTooManyRequests] != n {
+				t.Errorf("respostas = %v, esperado de 1 a %d com status %d e o resto 429", got, tt.max, tt.allowed)
+			}
+		})
 	}
 }
 
