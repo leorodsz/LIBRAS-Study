@@ -4,14 +4,47 @@ import (
 	"libras_study/config"
 	"libras_study/models"
 	"net/mail" // lib para validação de e-mail
+	"strings"
 )
 
-// Função que valida o email do usuario com net/mail
+// Tamanho máximo de um endereço de e-mail (RFC 5321).
+const maxEmailBytes = 254
+
+// NormalizeEmail valida o e-mail e devolve o endereço limpo e em minúsculas.
+//
+// mail.ParseAddress aceita formatos como "Fulano <fulano@email.com>", pensados
+// para cabeçalhos de e-mail. Aqui só queremos o endereço puro, então
+// rejeitamos qualquer entrada em que o endereço extraído seja diferente do
+// que o usuário digitou. Usar minúsculas evita contas duplicadas como
+// "Ana@Email.com" e "ana@email.com".
+func NormalizeEmail(email string) (string, error) {
+	trimmed := strings.TrimSpace(email)
+	if trimmed == "" {
+		return "", fmt.Errorf("O e-mail é obrigatório")
+	}
+	if len(trimmed) > maxEmailBytes {
+		return "", fmt.Errorf("O e-mail deve ter no máximo %d caracteres", maxEmailBytes)
+	}
+
+	address, err := mail.ParseAddress(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("E-mail inválido")
+	}
+	if !strings.EqualFold(address.Address, trimmed) {
+		return "", fmt.Errorf("E-mail inválido: informe apenas o endereço, sem nome ou < >")
+	}
+
+	return strings.ToLower(address.Address), nil
+}
+
+// ValidateEmail valida o e-mail do usuário e já o deixa normalizado
+// (sem espaços nas pontas e em minúsculas) dentro de user.Email.
 func ValidateEmail(user *models.User) error {
-	_, err := mail.ParseAddress(user.Email)
+	email, err := NormalizeEmail(user.Email)
 	if err != nil {
 		return err
 	}
+	user.Email = email
 	return nil
 }
 
