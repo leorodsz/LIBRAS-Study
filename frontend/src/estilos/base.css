@@ -1,0 +1,126 @@
+:root {
+  --tinta: #1e0f45;
+  --texto-suave: #54467a;
+  --roxo: #5024a1;
+  --roxo-escuro: #381775;
+  --lilas: #f4f0fc;
+  --borda: #cfc1ea;
+  --borda-campo: #8069b3;
+  --amarelo: #ffcd55;
+  --amarelo-claro: #fff4d6;
+  --verde: #0f6b45;
+  --verde-claro: #e1f5ea;
+  --vermelho: #a8123a;
+  --vermelho-claro: #fdecf0;
+
+  --foco: var(--roxo);
+  --raio: 14px;
+  --largura: 1120px;
+  --margem: clamp(16px, 5vw, 40px);
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--tinta);
+  background: #fff;
+  font-family: Poppins, system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+  /* Nomes e e-mails longos quebram a linha em vez de estourar a tela. */
+  overflow-wrap: anywhere;
+}
+
+#raiz {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+/* O foco vai para <main> por código ao trocar de página; não é um controle. */
+main:focus,
+h1:focus {
+  outline: none;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 0.5em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+}
+
+h2 {
+  font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+}
+
+h3 {
+  font-size: 1.125rem;
+}
+
+p {
+  margin: 0 0 1em;
+  max-width: 65ch;
+}
+
+a {
+  color: var(--roxo);
+  text-underline-offset: 0.2em;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 3px;
+}
+
+.pular {
+  position: absolute;
+  left: 12px;
+  top: -80px;
+  z-index: 10;
+  padding: 12px 20px;
+  background: var(--amarelo);
+  color: var(--tinta);
+  border-radius: var(--raio);
+}
+
+.pular:focus {
+  top: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

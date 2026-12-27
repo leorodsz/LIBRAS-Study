@@ -1,0 +1,382 @@
+.pagina {
+  max-width: calc(var(--largura) + 2 * var(--margem));
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 48px) var(--margem) 64px;
+}
+
+.pagina--estreita {
+  max-width: calc(520px + 2 * var(--margem));
+}
+
+.chamada {
+  margin-bottom: 28px;
+  color: var(--texto-suave);
+}
+
+.cartao {
+  margin-top: 40px;
+  padding-top: 28px;
+  border-top: 1px solid var(--borda);
+}
+
+.cartao .formulario {
+  margin-bottom: 0;
+}
+
+/* Início */
+.abertura {
+  --foco: var(--amarelo);
+  background: var(--roxo);
+  color: #fff;
+}
+
+.abertura__conteudo {
+  max-width: calc(var(--largura) + 2 * var(--margem));
+  margin: 0 auto;
+  padding: clamp(40px, 8vw, 88px) var(--margem);
+  display: grid;
+  gap: 48px;
+  align-items: center;
+}
+
+.abertura h1 {
+  font-size: clamp(2.125rem, 1.5rem + 2.8vw, 3.375rem);
+  letter-spacing: -0.02em;
+}
+
+.abertura__texto > p {
+  max-width: 46ch;
+  font-size: 1.125rem;
+}
+
+.abertura .abertura__nota {
+  margin: 14px 0 0;
+  font-size: 1rem;
+}
+
+.palavra {
+  margin: 0;
+}
+
+.palavra__letras {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(8px, 1.6vw, 16px);
+}
+
+.palavra__letra {
+  display: grid;
+  gap: 12px;
+  padding: 16px 10px 10px;
+  background: var(--amarelo);
+  color: var(--tinta);
+  border-radius: var(--raio);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+
+.palavra__letra img {
+  width: 100%;
+  height: clamp(96px, 24vw, 170px);
+  object-fit: contain;
+}
+
+.palavra figcaption {
+  margin-top: 14px;
+}
+
+.secao {
+  padding: clamp(40px, 7vw, 72px) max(var(--margem), calc((100vw - var(--largura)) / 2));
+}
+
+.secao--lilas {
+  background: var(--lilas);
+}
+
+.secao--dupla {
+  display: grid;
+  gap: 32px 56px;
+}
+
+.passos {
+  display: grid;
+  gap: 28px 40px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: passo;
+}
+
+.passos li {
+  counter-increment: passo;
+  padding-top: 14px;
+  border-top: 4px solid var(--amarelo);
+}
+
+.passos h3::before {
+  content: counter(passo) ". ";
+}
+
+.passos p {
+  margin: 0;
+}
+
+.sinais {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 24px 12px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+  text-align: center;
+}
+
+.sinais img {
+  width: 100%;
+  height: clamp(72px, 9vw, 112px);
+  margin-bottom: 10px;
+  object-fit: contain;
+}
+
+/* Prática */
+.pratica h1 {
+  margin-bottom: 0.25em;
+}
+
+.pratica__nota {
+  max-width: 80ch;
+  color: var(--texto-suave);
+}
+
+.pratica__area {
+  display: grid;
+  gap: 16px;
+}
+
+.alvo {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 16px;
+  background: var(--amarelo);
+  border-radius: var(--raio);
+}
+
+.alvo img {
+  width: 100%;
+  height: 120px;
+  object-fit: contain;
+}
+
+.alvo h2,
+.alvo p {
+  margin-bottom: 8px;
+}
+
+.camera {
+  display: flex;
+  flex-direction: column;
+}
+
+.camera__quadro {
+  position: relative;
+  display: grid;
+  aspect-ratio: 4 / 3;
+  overflow: clip; /* ao contrário de hidden, deixa crescer se o texto não couber */
+  background: var(--tinta);
+  color: #fff;
+  border: 6px solid var(--tinta);
+  border-radius: var(--raio) var(--raio) 0 0;
+}
+
+.camera__quadro--acerto {
+  border-color: var(--verde);
+}
+
+/* Como num espelho: a mão direita aparece do lado direito. */
+.camera__imagem {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(-1);
+}
+
+.camera__convite {
+  --foco: var(--amarelo);
+  position: relative;
+  align-self: center;
+  justify-self: center;
+  max-width: 46ch;
+  padding: 16px;
+  text-align: center;
+}
+
+.camera__convite .botao {
+  background: var(--amarelo);
+  color: var(--tinta);
+}
+
+.retorno {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  min-height: 116px;
+  padding: 16px 20px;
+  background: var(--lilas);
+  border-radius: 0 0 var(--raio) var(--raio);
+}
+
+.retorno > div {
+  flex: 1 1 260px;
+}
+
+.retorno p {
+  margin: 0;
+}
+
+.retorno .retorno__titulo {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.retorno--ajuste {
+  background: var(--amarelo-claro);
+}
+
+.retorno--acerto {
+  background: var(--verde);
+  color: #fff;
+  --foco: var(--verde);
+}
+
+.retorno--acerto .retorno__titulo::before {
+  content: "✓ " / "";
+}
+
+.escolha {
+  margin: 28px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.escolha legend {
+  margin-bottom: 12px;
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.escolha__opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 8px;
+}
+
+.escolha__opcao {
+  position: relative;
+  cursor: pointer;
+}
+
+.escolha__opcao input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.escolha__cartao {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  height: 100%;
+  padding: 10px 6px 8px;
+  border: 2px solid var(--borda);
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.escolha__cartao img {
+  width: 100%;
+  height: 52px;
+  object-fit: contain;
+}
+
+.escolha__opcao:hover .escolha__cartao {
+  border-color: var(--roxo);
+}
+
+.escolha__opcao input:checked + .escolha__cartao {
+  background: var(--amarelo);
+  border-color: var(--tinta);
+}
+
+.escolha__opcao input:focus-visible + .escolha__cartao {
+  outline: 3px solid var(--foco);
+  outline-offset: 3px;
+}
+
+@media (min-width: 800px) {
+  .abertura__conteudo {
+    grid-template-columns: 1.05fr 1fr;
+  }
+
+  .secao--dupla {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .passos {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .sinais {
+    grid-template-columns: repeat(8, 1fr);
+  }
+
+  .pratica__area {
+    grid-template-columns: 300px 1fr;
+    align-items: stretch;
+  }
+
+  .alvo {
+    grid-template-columns: 1fr;
+    align-content: center;
+    gap: 24px;
+    padding: 28px 24px;
+  }
+
+  .alvo img {
+    height: 230px;
+  }
+
+  .camera__quadro {
+    aspect-ratio: auto;
+    height: clamp(320px, 52vh, 540px);
+  }
+
+  .escolha__opcoes {
+    grid-template-columns: repeat(8, 1fr);
+  }
+}
+
+/* No celular, só o símbolo da marca: sobra espaço para o menu. */
+@media (max-width: 480px) {
+  .marca__nome {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
