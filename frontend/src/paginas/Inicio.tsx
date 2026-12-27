@@ -20,8 +20,8 @@ export function Inicio() {
               navegador e o vídeo não sai do seu aparelho.
             </p>
             <div className="acoes">
-              <Link className="botao botao--destaque" to="/praticar">
-                Começar a praticar
+              <Link className="botao botao--destaque" to="/aprender">
+                Começar a aprender
               </Link>
               {estado.situacao !== "autenticado" && (
                 <Link className="botao botao--contorno" to="/cadastro">
@@ -29,7 +29,7 @@ export function Inicio() {
                 </Link>
               )}
             </div>
-            <p className="abertura__nota">Não precisa de conta para praticar.</p>
+            <p className="abertura__nota">Não precisa de conta para a primeira lição.</p>
           </div>
           <figure className="palavra">
             <div className="palavra__letras">
@@ -49,16 +49,16 @@ export function Inicio() {
         <h2 id="titulo-como">Como funciona</h2>
         <ol className="passos">
           <li>
-            <h3>Escolha um sinal</h3>
-            <p>Veja o desenho e leia como posicionar os dedos.</p>
+            <h3>Siga a trilha</h3>
+            <p>Lições curtas, uma depois da outra: das primeiras letras até soletrar nomes.</p>
           </li>
           <li>
-            <h3>Ligue a câmera</h3>
-            <p>Ela só liga quando você clica, e o navegador pede sua permissão antes.</p>
+            <h3>Faça o sinal na câmera</h3>
+            <p>Um texto diz qual dedo ajustar. Sem câmera? Dá para responder só com perguntas.</p>
           </li>
           <li>
-            <h3>Leia o retorno na tela</h3>
-            <p>Um texto diz se a mão ficou parecida com o desenho. Nada depende de som.</p>
+            <h3>Volte amanhã</h3>
+            <p>Com uma conta, você guarda seu progresso, soma XP e conta os dias seguidos.</p>
           </li>
         </ol>
       </section>
@@ -83,8 +83,10 @@ export function Inicio() {
           <h2>Seu vídeo fica com você</h2>
           <p>
             A imagem da câmera é analisada dentro do navegador. Nada é enviado, gravado ou visto por
-            outra pessoa. Se você criar uma conta, guardamos seu nome, seu e-mail e uma versão
-            protegida da senha, e você pode excluir a conta quando quiser.
+            outra pessoa. Se você criar uma conta, guardamos seu nome, seu e-mail, uma versão
+            protegida da senha e seu progresso: as lições feitas e quantas vezes você acertou ou
+            errou cada sinal. No ranking, só entra quem quiser, com um apelido. Excluir a conta
+            apaga tudo.
           </p>
         </div>
         <div>

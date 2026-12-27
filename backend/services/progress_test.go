@@ -35,7 +35,13 @@ func TestLessonsAreConsistent(t *testing.T) {
 			t.Errorf("%s: palavras deve ser [] no JSON, não null", lesson.Id)
 		}
 		inWords := map[string]bool{}
+		previous := ""
 		for _, word := range lesson.Palavras {
+			// Na câmera, a mão que terminou uma palavra ainda está no ar na seguinte.
+			if word.Sinais[0] == previous {
+				t.Errorf("%s: %q começa com a letra que terminou a palavra anterior", lesson.Id, word.Texto)
+			}
+			previous = word.Sinais[len(word.Sinais)-1]
 			spelled := ""
 			for i, sign := range word.Sinais {
 				if !taught[sign] {

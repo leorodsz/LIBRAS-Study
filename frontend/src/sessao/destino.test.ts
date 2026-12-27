@@ -18,6 +18,6 @@ describe("destinoInterno", () => {
     undefined,
     { pathname: "/conta" },
   ])("troca %j pelo destino padrão", (valor) => {
-    expect(destinoInterno(valor)).toBe("/praticar");
+    expect(destinoInterno(valor)).toBe("/aprender");
   });
 });

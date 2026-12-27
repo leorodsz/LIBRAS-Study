@@ -9,7 +9,12 @@ export interface Retorno {
 }
 
 /** O que dizer à pessoa agora. Só texto: nada depende de som ou só de cor. */
-export function montarRetorno(etapa: Etapa, percepcao: Percepcao, alvo: Sinal): Retorno {
+export function montarRetorno(
+  etapa: Etapa,
+  percepcao: Percepcao,
+  alvo: Sinal,
+  dica = "",
+): Retorno {
   switch (etapa) {
     case "desligada":
       return {
@@ -30,11 +35,11 @@ export function montarRetorno(etapa: Etapa, percepcao: Percepcao, alvo: Sinal): 
         detalhe: "Na primeira vez pode demorar um pouco, dependendo da internet.",
       };
     case "ligada":
-      return retornoDaMao(percepcao, alvo);
+      return retornoDaMao(percepcao, alvo, dica);
   }
 }
 
-function retornoDaMao(percepcao: Percepcao, alvo: Sinal): Retorno {
+function retornoDaMao(percepcao: Percepcao, alvo: Sinal, dica: string): Retorno {
   if (percepcao === "semMao") {
     return {
       tom: "neutro",
@@ -53,13 +58,13 @@ function retornoDaMao(percepcao: Percepcao, alvo: Sinal): Retorno {
     return {
       tom: "ajuste",
       titulo: "Mão encontrada, mas o sinal ainda não",
-      detalhe: `${alvo.comoFazer} Deixe a mão em pé.`,
+      detalhe: dica || `${alvo.comoFazer} Deixe a mão em pé.`,
     };
   }
   return {
     tom: "ajuste",
     titulo: `Parece ${buscarSinal(percepcao).nome}`,
-    detalhe: `Você está treinando ${alvo.nome}. ${alvo.comoFazer}`,
+    detalhe: `Você está treinando ${alvo.nome}. ${dica || alvo.comoFazer}`,
   };
 }
 

@@ -4,6 +4,7 @@ import "@fontsource/poppins/latin-700.css";
 import "./estilos/base.css";
 import "./estilos/componentes.css";
 import "./estilos/paginas.css";
+import "./estilos/aprender.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";

@@ -370,9 +370,31 @@
   }
 }
 
-/* No celular, só o símbolo da marca: sobra espaço para o menu. */
+/* No celular, só o símbolo da marca e rótulos curtos: o menu cabe numa linha.
+   "Criar conta" continua no início, na trilha e na página de entrar. */
 @media (max-width: 480px) {
-  .marca__nome {
+  .menu,
+  .menu__grupo,
+  .menu__espera {
+    gap: 0;
+  }
+
+  .menu a,
+  .menu__sair {
+    padding: 0 5px;
+  }
+
+  .menu .menu__destaque {
+    display: none;
+  }
+
+  .menu__conta {
+    display: inline-block;
+    text-transform: capitalize;
+  }
+
+  .marca__nome,
+  .menu__longo {
     position: absolute;
     width: 1px;
     height: 1px;

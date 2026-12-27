@@ -16,9 +16,10 @@ function ObservarCaminho() {
 }
 
 /** Monta o site inteiro no caminho pedido, como a pessoa usaria. */
-export function abrirSite(caminho: string, estado?: unknown) {
+export function abrirSite(endereco: string, estado?: unknown) {
+  const [caminho, busca = ""] = endereco.split("?");
   const tela = render(
-    <MemoryRouter initialEntries={[{ pathname: caminho, state: estado }]}>
+    <MemoryRouter initialEntries={[{ pathname: caminho, search: busca && `?${busca}`, state: estado }]}>
       <ProvedorDeSessao>
         <App />
         <ObservarCaminho />

@@ -4,8 +4,8 @@ import type { Ponto } from "./tipos";
 
 // Em proporção ao tamanho da palma. Entre um limite e outro fica a dúvida entre
 // O e C, e é melhor não responder do que responder errado.
-const PONTAS_JUNTAS_ATE = 0.35;
-const PONTAS_SEPARADAS_DESDE = 0.45;
+export const PONTAS_JUNTAS_ATE = 0.35;
+export const PONTAS_SEPARADAS_DESDE = 0.45;
 
 /**
  * Diz qual sinal conhecido combina com a mão, ou null. Só faz contas com os

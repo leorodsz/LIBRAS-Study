@@ -10,6 +10,7 @@ import {
   semInternet,
   semLogin,
 } from "../testes/apiFalsa";
+import { ROTAS_DA_TRILHA } from "../testes/trilhaFalsa";
 
 const titulo = (nome: string) => screen.findByRole("heading", { level: 1, name: nome });
 
@@ -76,9 +77,9 @@ describe("rota protegida", () => {
 
 describe("login e logout", () => {
   it("ignora destino de outro site depois do login", async () => {
-    criarApiFalsa({ "GET /me": comLogin });
+    criarApiFalsa({ "GET /me": comLogin, ...ROTAS_DA_TRILHA });
     const { caminho } = abrirSite("/entrar", { voltarPara: "//site-falso.com" });
-    await waitFor(() => expect(caminho()).toBe("/praticar"));
+    await waitFor(() => expect(caminho()).toBe("/aprender"));
   });
 
   it("explica quando o navegador bloqueia o cookie", async () => {
@@ -101,10 +102,11 @@ describe("login e logout", () => {
         return new Promise((resolver) => (responderAntiga = resolver));
       },
       "POST /auth/login": () => json(200, { user: ANA }),
+      ...ROTAS_DA_TRILHA,
     });
     const { usuario, caminho } = abrirSite("/entrar");
     await preencherLogin(usuario);
-    await waitFor(() => expect(caminho()).toBe("/praticar"));
+    await waitFor(() => expect(caminho()).toBe("/aprender"));
 
     await act(async () => {
       responderAntiga(semLogin());

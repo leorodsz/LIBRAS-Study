@@ -1,15 +1,21 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { Botao } from "../componentes/Botao";
 import { useTitulo } from "../componentes/useTitulo";
-import { TEXTO_DE_FALHA, montarRetorno } from "../pratica/mensagens";
+import { PainelDaCamera } from "../pratica/PainelDaCamera";
+import { montarRetorno } from "../pratica/mensagens";
 import { GESTOS, LETRAS, SINAIS, type Sinal } from "../pratica/reconhecimento/sinais";
 import { usePratica } from "../pratica/usePratica";
 
 export function Pratica() {
   useTitulo("Praticar");
-  const [alvo, setAlvo] = useState<Sinal>(SINAIS[0]!);
-  const { video, canvas, etapa, percepcao, falha, ligar, desligar } = usePratica();
-  const retorno = montarRetorno(etapa, percepcao, alvo);
+  // A trilha manda para cá com ?sinal=... quando há um sinal para revisar.
+  const [parametros] = useSearchParams();
+  const [alvo, setAlvo] = useState<Sinal>(
+    () => SINAIS.find((sinal) => sinal.id === parametros.get("sinal")) ?? SINAIS[0]!,
+  );
+  const pratica = usePratica(alvo);
+  const retorno = montarRetorno(pratica.etapa, pratica.percepcao, alvo, pratica.dica);
 
   function irParaProximo() {
     const posicao = SINAIS.indexOf(alvo);
@@ -39,43 +45,7 @@ export function Pratica() {
           </div>
         </section>
 
-        <section className="camera" aria-label="Câmera">
-          <div className={`camera__quadro camera__quadro--${retorno.tom}`}>
-            {/* O vídeo só mostra a própria câmera, sem som: não há o que legendar. */}
-            <video ref={video} className="camera__imagem" muted playsInline aria-hidden="true" />
-            <canvas ref={canvas} className="camera__imagem" aria-hidden="true" />
-            {etapa === "desligada" && (
-              <div className="camera__convite">
-                {falha ? (
-                  <div role="alert">
-                    <h2>{TEXTO_DE_FALHA[falha].titulo}</h2>
-                    <p>{TEXTO_DE_FALHA[falha].comoResolver}</p>
-                  </div>
-                ) : (
-                  <>
-                    <h2>O vídeo fica só com você</h2>
-                    <p>
-                      A imagem é analisada aqui no navegador. Ela não é enviada nem gravada. Na
-                      primeira vez, o site baixa cerca de 20 MB para reconhecer a mão.
-                    </p>
-                  </>
-                )}
-                <Botao onClick={ligar}>{falha ? "Tentar de novo" : "Ligar câmera"}</Botao>
-              </div>
-            )}
-          </div>
-          <div className={`retorno retorno--${retorno.tom}`}>
-            <div role="status">
-              <p className="retorno__titulo">{retorno.titulo}</p>
-              <p>{retorno.detalhe}</p>
-            </div>
-            {etapa !== "desligada" && (
-              <Botao variante="secundario" onClick={desligar}>
-                Desligar câmera
-              </Botao>
-            )}
-          </div>
-        </section>
+        <PainelDaCamera pratica={pratica} retorno={retorno} />
       </div>
 
       <EscolhaDoSinal alvo={alvo} aoEscolher={setAlvo} />

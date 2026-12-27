@@ -389,6 +389,54 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 ---
 
+## Épico 6 - Aprendizado
+
+### LBS-025 - Trilha de lições com progresso
+
+- **Prioridade:** P1
+- **Tipo:** Funcionalidade
+- **Status:** Em revisão (develop — 8 lições com as 6 letras e os 2 gestos atuais)
+- **Descrição:** Dar um caminho a quem quer aprender: lições curtas em ordem, XP, dias seguidos e indicação do que revisar.
+- **Critérios de aceite:**
+  - cada lição abre depois da anterior, e a regra é conferida no servidor;
+  - o XP é decidido no servidor, nunca enviado pelo navegador;
+  - só são guardados o sinal e se houve acerto; imagem e pontos da mão não saem do navegador;
+  - dá para concluir as lições sem câmera;
+  - a prática diz qual dedo corrigir;
+  - excluir a conta apaga o progresso.
+
+### LBS-026 - Ranking semanal
+
+- **Prioridade:** P2
+- **Tipo:** Funcionalidade
+- **Status:** Em revisão (develop)
+- **Descrição:** Mostrar quem mais ganhou XP na semana, para motivar sem expor ninguém.
+- **Critérios de aceite:**
+  - participar é opcional e dá para sair;
+  - aparece só o apelido escolhido, nunca nome, e-mail ou id;
+  - repetir lições fáceis não leva ao topo (teto diário).
+- **Limite conhecido:** como o acerto é avaliado no navegador, alguém com conhecimento técnico pode concluir lições sem fazer os sinais. O teto limita o ganho, mas não impede. Também não há filtro de apelidos ofensivos: necessário antes de abrir ao público.
+
+### LBS-027 - Recuperar senha por e-mail
+
+- **Prioridade:** P1
+- **Tipo:** Funcionalidade
+- **Status:** A fazer
+- **Descrição:** Hoje quem esquece a senha perde a conta e o progresso.
+- **Critérios de aceite:**
+  - link de uso único, com validade curta, guardado no banco só como hash;
+  - a resposta não revela se o e-mail tem conta, e há limite de tentativas;
+  - redefinir a senha encerra as sessões abertas.
+
+### LBS-028 - Política de privacidade
+
+- **Prioridade:** P1
+- **Tipo:** Documentação
+- **Status:** A fazer
+- **Descrição:** Página explicando quais dados são guardados, para quê e como apagá-los (LGPD). Necessária antes de abrir ao público.
+- **Critérios de aceite:**
+  - texto revisado pelo dono do projeto e acessível no rodapé e no cadastro.
+
 ## Ordem sugerida de execução
 
 1. `LBS-012` - Formalizar tabela, tipos e restrições do banco.

@@ -21,10 +21,16 @@ export function Cabecalho({ aoSair }: { aoSair: () => Promise<void> }) {
           <span className="marca__nome">LibrasStudy</span>
         </Link>
         <nav className="menu" aria-label="Principal">
+          <NavLink to="/aprender">Aprender</NavLink>
           <NavLink to="/praticar">Praticar</NavLink>
           {estado.situacao === "autenticado" ? (
             <>
-              <NavLink to="/conta">Minha conta</NavLink>
+              <NavLink to="/conta">
+                <span>
+                  <span className="menu__longo">Minha </span>
+                  <span className="menu__conta">conta</span>
+                </span>
+              </NavLink>
               <button
                 type="button"
                 className="menu__sair"

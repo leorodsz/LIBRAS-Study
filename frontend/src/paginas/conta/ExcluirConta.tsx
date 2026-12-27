@@ -33,7 +33,7 @@ export function ExcluirConta({ email }: { email: string }) {
   return (
     <section className="cartao cartao--perigo" aria-labelledby="titulo-excluir">
       <h2 id="titulo-excluir">Excluir conta</h2>
-      <p>Apaga seu cadastro de vez. Não dá para desfazer.</p>
+      <p>Apaga de vez seu cadastro e seu progresso. Não dá para desfazer.</p>
       {confirmando ? (
         <form ref={formulario} method="post" noValidate className="formulario" onSubmit={aoEnviar}>
           {erros.geral && <Aviso tipo="erro">{erros.geral}</Aviso>}

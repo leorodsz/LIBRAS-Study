@@ -41,10 +41,18 @@ Pré-requisitos: Go 1.26.12+ (qualquer Go a partir do 1.21 baixa essa versão so
 | `POST /auth/register` | público | `{nome, email, password}` |
 | `POST /auth/login` | público | `{email, password}` → cookie de sessão |
 | `POST /auth/logout` | público | — |
+| `GET /lessons` | público | — |
 | `GET /me` | logado | — |
 | `PUT /me` | logado | `{nome, email, currentPassword?}` (senha atual só ao trocar o e-mail) |
 | `PUT /me/password` | logado | `{currentPassword, newPassword}` |
 | `DELETE /me` | logado | `{currentPassword}` |
+| `GET /me/progress` | logado | — |
+| `POST /me/lessons/{id}/complete` | logado | `{resultados: [{sinal, acertou}]}` → XP ganho e progresso |
+| `GET /ranking` | logado | — |
+| `PUT /me/ranking` | logado | `{apelido}` (entra no ranking ou troca o apelido) |
+| `DELETE /me/ranking` | logado | — |
+
+As lições e o XP de cada uma ficam em `backend/services/lessons.go`. O acerto dos sinais é avaliado no navegador, porque o vídeo não sai de lá; por isso o servidor não confia em pontos enviados: ele dá um XP fixo por lição, na ordem da trilha, com teto diário para repetições.
 
 A sessão fica num cookie `HttpOnly`; o frontend deve chamar a API com `credentials: "include"` e estar listado em `ALLOWED_ORIGINS`. Em desenvolvimento local via http, use `COOKIE_SECURE=false`.
 

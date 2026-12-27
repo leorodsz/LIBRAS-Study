@@ -43,3 +43,14 @@ export function validarSenhaNova(senha: string): Problema {
 export function validarSenhaAtual(senha: string): Problema {
   return senha ? undefined : "Digite sua senha atual.";
 }
+
+export function validarApelido(apelido: string): Problema {
+  const limpo = apelido.trim();
+  const tamanho = [...limpo].length;
+  if (tamanho < 3 || tamanho > 20) return "Use de 3 a 20 caracteres no apelido.";
+  if (!/^[\p{Script=Latin}0-9_-]+$/u.test(limpo)) {
+    return "Use só letras, números, _ e - no apelido, sem espaços.";
+  }
+  if (!/\p{L}/u.test(limpo)) return "O apelido precisa ter pelo menos uma letra.";
+  return undefined;
+}

@@ -1,6 +1,6 @@
 import type { Location } from "react-router";
 
-const DESTINO_PADRAO = "/praticar";
+const DESTINO_PADRAO = "/aprender";
 
 /**
  * Aceita só caminhos deste site. Sem isso, um link malicioso poderia usar o

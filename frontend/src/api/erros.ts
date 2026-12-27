@@ -10,7 +10,10 @@ export type CodigoDaApi =
   | "INVALID_CREDENTIALS"
   | "WRONG_PASSWORD"
   | "TOO_MANY_REQUESTS"
-  | "FORBIDDEN_ORIGIN";
+  | "FORBIDDEN_ORIGIN"
+  | "LESSON_NOT_FOUND"
+  | "LESSON_LOCKED"
+  | "NICKNAME_TAKEN";
 
 /** Problemas percebidos aqui no navegador, sem uma resposta válida da API. */
 export type CodigoLocal =
@@ -34,6 +37,9 @@ const CODIGOS_DA_API: ReadonlySet<string> = new Set<CodigoDaApi>([
   "WRONG_PASSWORD",
   "TOO_MANY_REQUESTS",
   "FORBIDDEN_ORIGIN",
+  "LESSON_NOT_FOUND",
+  "LESSON_LOCKED",
+  "NICKNAME_TAKEN",
 ]);
 
 export function ehCodigoDaApi(valor: unknown): valor is CodigoDaApi {

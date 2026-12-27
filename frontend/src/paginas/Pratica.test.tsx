@@ -60,6 +60,28 @@ describe("prática", () => {
     expect(retorno).toHaveTextContent("Isso! Parece a letra A");
   });
 
+  it("diz qual dedo corrigir e atualiza a dica ao trocar de sinal", async () => {
+    const { usuario } = await ligarCamera();
+    const retorno = screen.getByRole("status");
+    await usuario.click(screen.getByRole("radio", { name: "L" }));
+    mostrarMao("a");
+    expect(retorno).toHaveTextContent("Você está treinando a letra L. Estique o indicador.");
+
+    await usuario.click(screen.getByRole("radio", { name: "I" }));
+    expect(retorno).not.toHaveTextContent("Estique o indicador"); // dica da letra anterior
+    mostrarMao("a");
+    expect(retorno).toHaveTextContent(/Dobre o polegar|Estique o mínimo/);
+  });
+
+  it("abre no sinal pedido pela trilha e ignora um sinal que não existe", () => {
+    criarApiFalsa({ "GET /me": semLogin });
+    const { unmount } = abrirSite("/praticar?sinal=l");
+    expect(screen.getByRole("radio", { name: "L" })).toBeChecked();
+    unmount();
+    abrirSite("/praticar?sinal=nao-existe");
+    expect(screen.getByRole("radio", { name: "A" })).toBeChecked();
+  });
+
   it("não muda o texto por uma leitura isolada", async () => {
     await ligarCamera();
     mostrarMao("a");

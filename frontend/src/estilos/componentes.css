@@ -32,6 +32,10 @@
   border-radius: 50%;
 }
 
+.menu {
+  flex-wrap: wrap;
+}
+
 .menu,
 .menu__grupo,
 .menu__espera {
@@ -58,7 +62,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 clamp(8px, 1.2vw, 14px);
+  padding: 0 clamp(6px, 1.2vw, 14px);
   color: inherit;
   background: none;
   border: 0;
