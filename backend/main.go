@@ -27,6 +27,11 @@ const (
 	// cadastrar pela mesma rede da escola.
 	maxRegistersPerIP = 40
 	registerWindow    = time.Hour
+
+	// Lições concluídas por usuário. Ninguém faz tantas em uma hora; serve para
+	// um programa não encher a tabela de progresso.
+	maxLessonsPerUser = 60
+	lessonWindow      = time.Hour
 )
 
 func main() {
@@ -60,6 +65,8 @@ func run(logger *slog.Logger) error {
 
 	userRepo := repositories.NewUserRepository(db)
 	sessionRepo := repositories.NewSessionRepository(db)
+	progressRepo := repositories.NewProgressRepository(db)
+	rankingRepo := repositories.NewRankingRepository(db)
 
 	cookie := controllers.CookieSettings{Secure: cfg.CookieSecure, SameSite: cfg.CookieSameSite, TTL: cfg.SessionTTL}
 	accountLimiter := ratelimit.New(maxFailuresPerAccount, failureWindow)
@@ -73,6 +80,8 @@ func run(logger *slog.Logger) error {
 	router, err := routes.NewRouter(routes.Deps{
 		Auth:           controllers.NewAuthHandler(userRepo, sessionRepo, cookie, limits, logger),
 		Users:          controllers.NewUserHandler(userRepo, sessionRepo, cookie, accountLimiter, logger),
+		Progress:       controllers.NewProgressHandler(progressRepo, ratelimit.New(maxLessonsPerUser, lessonWindow), logger),
+		Ranking:        controllers.NewRankingHandler(rankingRepo, logger),
 		Health:         controllers.NewHealthHandler(db, logger),
 		Sessions:       sessionRepo,
 		AllowedOrigins: cfg.AllowedOrigins,

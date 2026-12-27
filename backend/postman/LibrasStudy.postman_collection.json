@@ -780,7 +780,481 @@
       ]
     },
     {
-      "name": "4. Segurança",
+      "name": "4. Trilha e ranking",
+      "item": [
+        {
+          "name": "Trilha de lições",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/lessons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "lessons"
+              ]
+            },
+            "description": "Pública. Lista as lições na ordem, com os sinais, as palavras e o XP de cada uma."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Começa pelas letras A e L', () => {",
+                  "    const primeira = pm.response.json().licoes[0];",
+                  "    pm.expect(primeira.id).to.eql('letras-a-l');",
+                  "    pm.expect(primeira.sinais).to.eql(['a', 'l']);",
+                  "    pm.expect(primeira.palavras).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Progresso inicial",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "progress"
+              ]
+            },
+            "description": "Progresso do usuário logado."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Começa zerado', () => pm.expect(pm.response.json().progresso).to.eql({ xp: 0, xpSemana: 0, diasSeguidos: 0, praticouHoje: false, licoesConcluidas: [], sinais: [] }));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lição bloqueada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/lessons/letras-i-o/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "lessons",
+                "letras-i-o",
+                "complete"
+              ]
+            },
+            "description": "A segunda lição só abre depois da primeira.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resultados\": [\n    {\n      \"sinal\": \"i\",\n      \"acertou\": true\n    },\n    {\n      \"sinal\": \"o\",\n      \"acertou\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Código LESSON_LOCKED', () => pm.expect(pm.response.json().error.code).to.eql('LESSON_LOCKED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resultado de outra lição",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/lessons/letras-a-l/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "lessons",
+                "letras-a-l",
+                "complete"
+              ]
+            },
+            "description": "Só são aceitos sinais que fazem parte da lição.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resultados\": [\n    {\n      \"sinal\": \"a\",\n      \"acertou\": true\n    },\n    {\n      \"sinal\": \"l\",\n      \"acertou\": true\n    },\n    {\n      \"sinal\": \"o\",\n      \"acertou\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Código VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Concluir a primeira lição",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/lessons/letras-a-l/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "lessons",
+                "letras-a-l",
+                "complete"
+              ]
+            },
+            "description": "O site informa os acertos; quem decide o XP é o servidor (o campo xp enviado é ignorado).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"xp\": 9999,\n  \"resultados\": [\n    {\n      \"sinal\": \"a\",\n      \"acertou\": true\n    },\n    {\n      \"sinal\": \"a\",\n      \"acertou\": true\n    },\n    {\n      \"sinal\": \"l\",\n      \"acertou\": false\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Ganha 10 XP e abre a sequência', () => {",
+                  "    const r = pm.response.json();",
+                  "    pm.expect(r.xpGanho).to.eql(10);",
+                  "    pm.expect(r.primeiraVez).to.eql(true);",
+                  "    pm.expect(r.progresso.xp).to.eql(10);",
+                  "    pm.expect(r.progresso.xpSemana).to.eql(10);",
+                  "    pm.expect(r.progresso.diasSeguidos).to.eql(1);",
+                  "    pm.expect(r.progresso.praticouHoje).to.eql(true);",
+                  "    pm.expect(r.progresso.sinais).to.eql([{ sinal: 'a', acertos: 2, erros: 0 }, { sinal: 'l', acertos: 0, erros: 1 }]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir a lição vale menos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/lessons/letras-a-l/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "lessons",
+                "letras-a-l",
+                "complete"
+              ]
+            },
+            "description": "Refazer vale 5 XP, com teto por dia.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resultados\": [\n    {\n      \"sinal\": \"a\",\n      \"acertou\": true\n    },\n    {\n      \"sinal\": \"l\",\n      \"acertou\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Ganha 5 XP e soma os acertos', () => {",
+                  "    const r = pm.response.json();",
+                  "    pm.expect(r.xpGanho).to.eql(5);",
+                  "    pm.expect(r.primeiraVez).to.eql(false);",
+                  "    pm.expect(r.progresso.xp).to.eql(15);",
+                  "    pm.expect(r.progresso.licoesConcluidas).to.eql(['letras-a-l']);",
+                  "    pm.expect(r.progresso.sinais).to.eql([{ sinal: 'a', acertos: 3, erros: 0 }, { sinal: 'l', acertos: 1, erros: 1 }]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fora do ranking por padrão",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ranking",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ranking"
+              ]
+            },
+            "description": "Só aparece no ranking quem escolhe um apelido."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Não participa sem escolher', () => pm.expect(pm.response.json().ranking.voce).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Apelido inválido",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/ranking",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "ranking"
+              ]
+            },
+            "description": "O apelido é público: e-mail não é aceito.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"apelido\": \"eu@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Código VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Entrar no ranking",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/ranking",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "ranking"
+              ]
+            },
+            "description": "Entra no ranking ou troca o apelido.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"apelido\": \"{{apelido}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('apelido', 't' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Devolve o apelido', () => pm.expect(pm.response.json().apelido).to.eql(pm.collectionVariables.get('apelido')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ranking da semana",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ranking",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ranking"
+              ]
+            },
+            "description": "Os 20 participantes com mais XP desde segunda-feira."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Aparece com o XP da semana', () => {",
+                  "    const { voce, posicoes } = pm.response.json().ranking;",
+                  "    pm.expect(voce.apelido).to.eql(pm.collectionVariables.get('apelido'));",
+                  "    pm.expect(voce.xp).to.eql(15);",
+                  "    pm.expect(voce.posicao).to.be.at.least(1);",
+                  "    pm.expect(posicoes.length).to.be.within(1, 20);",
+                  "});",
+                  "pm.test('Não expõe nome, e-mail nem id', () => {",
+                  "    const raw = pm.response.text();",
+                  "    ['@', '\"nome\"', '\"email\"', '\"id\"'].forEach((s) => pm.expect(raw).to.not.include(s));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sair do ranking",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/ranking",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "ranking"
+              ]
+            },
+            "description": "Sai do ranking sem perder o progresso."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Segurança",
       "item": [
         {
           "name": "Excluir conta a partir de outro site (CSRF)",
@@ -959,7 +1433,7 @@
       ]
     },
     {
-      "name": "5. Logout e exclusão",
+      "name": "6. Logout e exclusão",
       "item": [
         {
           "name": "Logout",
@@ -1020,6 +1494,37 @@
                   "    pm.expect(body.error.code).to.eql('UNAUTHORIZED');",
                   "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
                   "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Progresso sem sessão",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "progress"
+              ]
+            },
+            "description": "Sem login, a API não mostra progresso."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Código UNAUTHORIZED', () => pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'));"
                 ]
               }
             }
@@ -1262,7 +1767,7 @@
       ]
     },
     {
-      "name": "6. Limite de tentativas",
+      "name": "7. Limite de tentativas",
       "description": "Dispara 5 logins errados para um e-mail aleatório e confere que a 6ª tentativa é bloqueada (429). Usa um e-mail que não existe, então não bloqueia nenhuma conta real.\n\nAtenção: também existe um limite de 20 falhas por IP a cada 15 minutos. Cada execução completa gera 9 falhas: a partir da 3ª execução em 15 minutos, os logins passam a receber 429. Reinicie o servidor para zerar os contadores.",
       "item": [
         {
@@ -1369,6 +1874,10 @@
     },
     {
       "key": "duplicateEmail",
+      "value": ""
+    },
+    {
+      "key": "apelido",
       "value": ""
     }
   ]

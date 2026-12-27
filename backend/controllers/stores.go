@@ -31,3 +31,21 @@ type SessionStore interface {
 	DeleteOthers(ctx context.Context, userID int64, keepTokenHash string) error
 	DeleteExpired(ctx context.Context, userID int64) error
 }
+
+// ProgressStore guarda as lições concluídas e os acertos por sinal.
+type ProgressStore interface {
+	// CompleteLesson lê o histórico, pergunta a decide quanto XP dar e grava,
+	// tudo com o usuário travado: dois envios simultâneos não contam como duas
+	// "primeiras vezes". Se decide devolver erro, nada é gravado.
+	CompleteLesson(ctx context.Context, userID int64, c models.Completion, decide func(models.LessonHistory) (int, error)) (int, error)
+	Summary(ctx context.Context, userID int64, weekStart string) (models.ProgressSummary, error)
+}
+
+// RankingStore guarda quem participa do ranking e soma o XP da semana.
+type RankingStore interface {
+	Top(ctx context.Context, weekStart string, limit int) ([]models.RankingEntry, error)
+	FindParticipant(ctx context.Context, userID int64, weekStart string) (models.RankingEntry, error)
+	CountAbove(ctx context.Context, weekStart string, xp int) (int, error)
+	SaveNickname(ctx context.Context, userID int64, nickname string) error
+	Leave(ctx context.Context, userID int64) error
+}

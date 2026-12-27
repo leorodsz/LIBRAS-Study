@@ -28,6 +28,9 @@ const (
 	CodeWrongPassword      = "WRONG_PASSWORD"
 	CodeTooManyRequests    = "TOO_MANY_REQUESTS"
 	CodeForbiddenOrigin    = "FORBIDDEN_ORIGIN"
+	CodeLessonNotFound     = "LESSON_NOT_FOUND"
+	CodeLessonLocked       = "LESSON_LOCKED"
+	CodeNicknameTaken      = "NICKNAME_TAKEN"
 )
 
 type errorBody struct {

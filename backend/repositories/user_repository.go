@@ -13,8 +13,9 @@ import (
 
 // Erros sentinela: quem chama compara com errors.Is para decidir a resposta HTTP.
 var (
-	ErrNotFound   = errors.New("registro não encontrado")
-	ErrEmailTaken = errors.New("e-mail já cadastrado")
+	ErrNotFound      = errors.New("registro não encontrado")
+	ErrEmailTaken    = errors.New("e-mail já cadastrado")
+	ErrNicknameTaken = errors.New("apelido já usado")
 )
 
 // Código de erro do MySQL para violação de índice único (ex.: e-mail duplicado).

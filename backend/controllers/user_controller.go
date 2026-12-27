@@ -181,12 +181,16 @@ func (h *UserHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 	respond.JSON(w, http.StatusOK, map[string]string{"message": "Conta excluída com sucesso"})
 }
 
-// session lê a sessão colocada pelo middleware RequireAuth.
 func (h *UserHandler) session(w http.ResponseWriter, r *http.Request) (middlewares.Session, bool) {
+	return currentSession(w, r, h.logger)
+}
+
+// currentSession lê a sessão colocada pelo middleware RequireAuth.
+func currentSession(w http.ResponseWriter, r *http.Request, logger *slog.Logger) (middlewares.Session, bool) {
 	s, ok := middlewares.SessionFromContext(r.Context())
 	if !ok {
 		// Só acontece se a rota for registrada sem RequireAuth: erro de programação.
-		respond.InternalError(w, r, h.logger, "rota protegida sem sessão no contexto", errors.New("RequireAuth ausente"))
+		respond.InternalError(w, r, logger, "rota protegida sem sessão no contexto", errors.New("RequireAuth ausente"))
 	}
 	return s, ok
 }

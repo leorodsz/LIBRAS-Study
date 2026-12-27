@@ -13,6 +13,8 @@ import (
 type Deps struct {
 	Auth           *controllers.AuthHandler
 	Users          *controllers.UserHandler
+	Progress       *controllers.ProgressHandler
+	Ranking        *controllers.RankingHandler
 	Health         *controllers.HealthHandler
 	Sessions       middlewares.SessionLookup
 	AllowedOrigins []string
@@ -35,6 +37,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 	mux.HandleFunc("POST /auth/register", d.Auth.Register)
 	mux.HandleFunc("POST /auth/login", d.Auth.Login)
 	mux.HandleFunc("POST /auth/logout", d.Auth.Logout)
+	mux.HandleFunc("GET /lessons", d.Progress.Lessons)
 
 	// Rotas protegidas: exigem sessão válida. O usuário só acessa a própria conta.
 	auth := middlewares.RequireAuth(d.Sessions, d.Logger)
@@ -42,6 +45,11 @@ func NewRouter(d Deps) (http.Handler, error) {
 	mux.Handle("PUT /me", auth(http.HandlerFunc(d.Users.UpdateMe)))
 	mux.Handle("PUT /me/password", auth(http.HandlerFunc(d.Users.ChangePassword)))
 	mux.Handle("DELETE /me", auth(http.HandlerFunc(d.Users.DeleteMe)))
+	mux.Handle("GET /me/progress", auth(http.HandlerFunc(d.Progress.Me)))
+	mux.Handle("POST /me/lessons/{id}/complete", auth(http.HandlerFunc(d.Progress.Complete)))
+	mux.Handle("GET /ranking", auth(http.HandlerFunc(d.Ranking.Week)))
+	mux.Handle("PUT /me/ranking", auth(http.HandlerFunc(d.Ranking.Join)))
+	mux.Handle("DELETE /me/ranking", auth(http.HandlerFunc(d.Ranking.Leave)))
 
 	csrf, err := middlewares.CSRF(d.AllowedOrigins)
 	if err != nil {

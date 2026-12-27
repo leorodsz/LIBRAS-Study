@@ -214,6 +214,7 @@ type testEnv struct {
 	router   http.Handler
 	users    *fakeUsers
 	sessions *fakeSessions
+	learning *fakeLearning
 }
 
 // maxRegisters é o limite de cadastros por IP usado nos testes.
@@ -236,9 +237,13 @@ func newEnvWithPing(t *testing.T, pingErr error) *testEnv {
 		Register:   ratelimit.New(maxRegisters, time.Hour),
 	}
 
+	learning := newFakeLearning()
+
 	router, err := routes.NewRouter(routes.Deps{
 		Auth:           controllers.NewAuthHandler(users, sessions, cookie, limits, logger),
 		Users:          controllers.NewUserHandler(users, sessions, cookie, account, logger),
+		Progress:       controllers.NewProgressHandler(learning, ratelimit.New(maxLessons, time.Hour), logger),
+		Ranking:        controllers.NewRankingHandler(learning, logger),
 		Health:         controllers.NewHealthHandler(fakePinger{err: pingErr}, logger),
 		Sessions:       sessions,
 		AllowedOrigins: []string{allowedOrigin},
@@ -247,7 +252,7 @@ func newEnvWithPing(t *testing.T, pingErr error) *testEnv {
 	if err != nil {
 		t.Fatalf("montar rotas: %v", err)
 	}
-	return &testEnv{t: t, router: router, users: users, sessions: sessions}
+	return &testEnv{t: t, router: router, users: users, sessions: sessions, learning: learning}
 }
 
 // do envia uma requisição; cookie pode ser nil.
