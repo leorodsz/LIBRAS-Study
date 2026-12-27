@@ -17,11 +17,16 @@ import (
 	"libras_study/routes"
 )
 
-// Limites de tentativas de login / confirmação de senha (janela de 15 min).
 const (
+	// Limites de tentativas de login / confirmação de senha.
 	maxFailuresPerAccount = 5
 	maxFailuresPerIP      = 20
 	failureWindow         = 15 * time.Minute
+
+	// Cadastros por IP. Folgado de propósito: uma turma inteira pode se
+	// cadastrar pela mesma rede da escola.
+	maxRegistersPerIP = 40
+	registerWindow    = time.Hour
 )
 
 func main() {
@@ -61,6 +66,7 @@ func run(logger *slog.Logger) error {
 	limits := controllers.AuthLimits{
 		PerAccount: accountLimiter,
 		PerIP:      ratelimit.New(maxFailuresPerIP, failureWindow),
+		Register:   ratelimit.New(maxRegistersPerIP, registerWindow),
 		TrustProxy: cfg.TrustProxy,
 	}
 

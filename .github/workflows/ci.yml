@@ -1,0 +1,125 @@
+# Verificações automáticas a cada push e PR (LBS-021).
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Toda segunda: avisa se surgir vulnerabilidade nova mesmo sem commits.
+    - cron: "17 9 * * 1"
+
+# O token do GitHub só lê o código: nada aqui precisa escrever no repositório.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+# As actions são fixadas pelo hash do commit: uma tag pode ser trocada por
+# código malicioso, um hash não.
+jobs:
+  backend:
+    name: Backend (formatação, testes e concorrência)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: gofmt
+        run: |
+          arquivos="$(gofmt -l .)"
+          if [ -n "$arquivos" ]; then
+            echo "::error::Rode gofmt -w nestes arquivos:"
+            echo "$arquivos"
+            exit 1
+          fi
+      - name: go.mod em dia
+        run: go mod tidy -diff && go mod verify
+      - run: go vet ./...
+      - name: Testes com detector de concorrência
+        run: go test -race -shuffle=on -count=1 ./...
+
+  vulnerabilidades:
+    name: Vulnerabilidades conhecidas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  api:
+    name: API completa (${{ matrix.banco }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # MySQL 8.4 é a referência; MariaDB 10.4 é a versão que vem no XAMPP.
+        banco: ["mysql:8.4", "mariadb:10.4"]
+    services:
+      banco:
+        image: ${{ matrix.banco }}
+        env: # banco descartável: existe só durante o job
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_DATABASE: libras_ci
+          MYSQL_USER: libras
+          MYSQL_PASSWORD: ci
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -ulibras -pci"
+          --health-interval 3s --health-timeout 5s --health-retries 40
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_USER: libras
+      DB_PASSWORD: ci
+      DB_NAME: libras_ci
+      COOKIE_SECURE: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Migrations (sobe, desfaz e sobe de novo)
+        env:
+          GOOSE_DRIVER: mysql
+          GOOSE_DBSTRING: libras:ci@tcp(127.0.0.1:3306)/libras_ci?parseTime=true
+          GOOSE_MIGRATION_DIR: migrations
+        run: |
+          goose() { go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 "$@"; }
+          goose up
+          goose down-to 0
+          goose up
+      - name: Collection do Postman contra a API
+        run: |
+          go build -o /tmp/api .
+          /tmp/api > /tmp/api.log 2>&1 &
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-connrefused http://localhost:8080/health
+          npx --yes newman@6.2.3 run postman/LibrasStudy.postman_collection.json
+      - name: Log da API
+        if: failure()
+        run: cat /tmp/api.log

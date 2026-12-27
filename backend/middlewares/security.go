@@ -45,6 +45,8 @@ func CORS(allowedOrigins []string) func(http.Handler) http.Handler {
 			if allowed {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
+				// Sem isto o JavaScript do frontend não consegue ler o header.
+				w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
 			}
 
 			// Preflight: o navegador pergunta antes de enviar PUT/DELETE/JSON.

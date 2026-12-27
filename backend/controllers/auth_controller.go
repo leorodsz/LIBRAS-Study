@@ -6,6 +6,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -25,12 +26,15 @@ type CookieSettings struct {
 	TTL      time.Duration // validade da sessão
 }
 
-// AuthLimits agrupa os limitadores de tentativas de login.
+// AuthLimits agrupa os limitadores de login e cadastro.
 type AuthLimits struct {
 	// PerAccount conta falhas por conta (chaves "email:..." e "user:...").
 	PerAccount *ratelimit.Limiter
 	// PerIP conta falhas por IP de origem.
 	PerIP *ratelimit.Limiter
+	// Register conta cadastros por IP: freia criação de contas em massa e a
+	// descoberta de quais e-mails já têm conta (o cadastro responde 409).
+	Register *ratelimit.Limiter
 	// TrustProxy: ler o IP do cliente no X-Forwarded-For (só atrás de proxy confiável).
 	TrustProxy bool
 }
@@ -65,11 +69,19 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	key := ipKey(r, h.limits.TrustProxy)
+	if !acquireAttempt(w, h.limits.Register, key) {
+		return
+	}
 	exists, err := h.users.EmailExists(r.Context(), user.Email)
 	if err != nil {
+		h.limits.Register.Release(key)
 		respond.InternalError(w, r, h.logger, "erro ao verificar e-mail", err)
 		return
 	}
+	// Aqui toda tentativa conta, não só as que falham: a resposta já revela se
+	// o e-mail tem conta. Erros de validação ou do servidor não contam.
+	h.limits.Register.Count(key)
 	if exists {
 		respond.Error(w, http.StatusConflict, respond.CodeEmailTaken, "E-mail já cadastrado")
 		return
@@ -115,18 +127,18 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// Freio contra força bruta: por conta e por IP.
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	accountKey := "email:" + email
-	ipKey := "ip:" + clientIP(r, h.limits.TrustProxy)
+	originKey := ipKey(r, h.limits.TrustProxy)
 	if !acquireAttempt(w, h.limits.PerAccount, accountKey) {
 		return
 	}
 	defer h.limits.PerAccount.Release(accountKey)
-	if !acquireAttempt(w, h.limits.PerIP, ipKey) {
+	if !acquireAttempt(w, h.limits.PerIP, originKey) {
 		return
 	}
-	defer h.limits.PerIP.Release(ipKey)
+	defer h.limits.PerIP.Release(originKey)
 	fail := func() {
 		h.limits.PerAccount.Fail(accountKey)
-		h.limits.PerIP.Fail(ipKey)
+		h.limits.PerIP.Fail(originKey)
 		// Mesma resposta para e-mail inexistente e senha errada: não revela
 		// quais e-mails têm conta.
 		respond.Error(w, http.StatusUnauthorized, respond.CodeInvalidCredentials, "E-mail ou senha incorretos")
@@ -232,7 +244,7 @@ func clearSessionCookie(w http.ResponseWriter, cs CookieSettings) {
 
 // acquireAttempt reserva uma tentativa para a chave, ou responde 429 (com
 // Retry-After) se o limite foi atingido. Se devolver true, quem chamou deve
-// chamar Release.
+// chamar Release ou Count.
 func acquireAttempt(w http.ResponseWriter, l *ratelimit.Limiter, key string) bool {
 	ok, wait := l.Acquire(key)
 	if ok {
@@ -242,6 +254,21 @@ func acquireAttempt(w http.ResponseWriter, l *ratelimit.Limiter, key string) boo
 	respond.Error(w, http.StatusTooManyRequests, respond.CodeTooManyRequests,
 		"Muitas tentativas. Aguarde um pouco e tente novamente.")
 	return false
+}
+
+// ipKey monta a chave do limitador para a origem da requisição. Em IPv6, usa o
+// bloco /64: um único cliente costuma receber o bloco inteiro e poderia trocar
+// de endereço a cada tentativa para escapar do limite.
+func ipKey(r *http.Request, trustProxy bool) string {
+	ip := clientIP(r, trustProxy)
+	if addr, err := netip.ParseAddr(ip); err == nil {
+		addr = addr.Unmap().WithZone("")
+		if addr.Is6() {
+			return "ip:" + netip.PrefixFrom(addr, 64).Masked().String()
+		}
+		ip = addr.String()
+	}
+	return "ip:" + ip
 }
 
 // clientIP descobre o IP de quem fez a requisição. Atrás de um proxy confiável

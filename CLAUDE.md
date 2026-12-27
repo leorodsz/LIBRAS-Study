@@ -44,6 +44,7 @@ Frontend React (raiz): `npm install`, `npm start`. Node não está instalado na 
 - **Commits**: português, imperativo, descrevendo o que muda ("Adiciona hash de senha com bcrypt", "Corrige ..."). Pequenos e coerentes.
 - **Tarefa pronta** = critérios de aceite do backlog atendidos + `gofmt`, `go vet` e `go test` passando.
 - **Esquema do banco** só muda via nova migration numerada em `backend/migrations/` — nunca editar uma migration já aplicada.
+- **CI** (`.github/workflows/ci.yml`): todo push na `develop`/`main` e todo PR rodam formatação, testes com `-race`, `govulncheck`, migrations e a collection do Postman em MySQL e MariaDB. Só abrir PR com o CI verde.
 - **Testes** de handler usam `httptest` + repositório fake; `go test ./...` nunca depende de banco real.
 
 ## Arquitetura do backend
@@ -64,15 +65,15 @@ Rotas: públicas — `GET /health`, `POST /auth/register`, `POST /auth/login`, `
 - Segredos só em variáveis de ambiente; `.env` nunca é versionado (modelo em `backend/.env.example`).
 - Limite de tamanho de corpo e timeouts no `http.Server`.
 - Vídeo da câmera é processado **apenas no navegador** — nunca enviar imagens ao servidor (diferencial de privacidade/LGPD).
-- Autenticação por sessão: token aleatório em cookie `HttpOnly`/`Secure`/`SameSite`; no banco só o SHA-256 do token. Login com resposta genérica, limite de tentativas e tempo igual para e-mail inexistente.
+- Autenticação por sessão: token aleatório em cookie `HttpOnly`/`Secure`/`SameSite`; no banco só o SHA-256 do token. Login com resposta genérica, limite de tentativas e tempo igual para e-mail inexistente. Cadastro com limite por IP.
 - Ações sensíveis (trocar e-mail/senha, excluir conta) exigem a senha atual; trocar a senha derruba as outras sessões.
 - Requisições que alteram dados vindas de origens fora de `ALLOWED_ORIGINS` são bloqueadas (CSRF, `http.CrossOriginProtection`).
 
-## Senhas legadas
+## Banco local e versão do Go
 
-O banco local de desenvolvimento tem usuários de teste com senha em texto puro (anteriores ao hash). Bcrypt não pode ser aplicado em SQL puro. Recomendação (pendente de decisão do dono): em desenvolvimento, apagar/recriar esses usuários de teste; não há usuários reais em produção, então não há migração de dados a fazer. Nunca alterar o banco local sem confirmar com o dono.
+Nunca alterar o banco local (`libras_study`) sem confirmar com o dono. Para testar, criar um banco temporário e apagá-lo no final. Os arquivos de `migrations/` só podem ser executados pelo goose: fora dele, a parte `Down` também roda e apaga as tabelas.
 
-Obs.: a versão do Go fica no `go.mod` (hoje 1.26.12) e é baixada sozinha pelo comando `go`. Manter sempre numa versão com suporte: conferir com `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` antes de abrir PR.
+A versão do Go fica no `go.mod` (hoje 1.26.12) e é baixada sozinha pelo comando `go`. Manter sempre numa versão com suporte: conferir com `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` antes de abrir PR.
 
 ## Direção de produto (MVP)
 

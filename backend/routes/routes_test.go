@@ -26,6 +26,7 @@ import (
 
 // fakeUsers guarda usuários em memória. Password guarda o HASH, como no banco.
 type fakeUsers struct {
+	mu     sync.Mutex // os testes de rajada usam o fake em paralelo
 	users  map[int64]models.User
 	nextID int64
 	err    error // se definido, todo método devolve esse erro (simula falha do banco)
@@ -36,6 +37,8 @@ func newFakeUsers() *fakeUsers {
 }
 
 func (f *fakeUsers) Create(_ context.Context, u models.User) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return 0, f.err
 	}
@@ -46,6 +49,8 @@ func (f *fakeUsers) Create(_ context.Context, u models.User) (int64, error) {
 }
 
 func (f *fakeUsers) FindByID(_ context.Context, id int64) (models.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return models.User{}, f.err
 	}
@@ -58,6 +63,8 @@ func (f *fakeUsers) FindByID(_ context.Context, id int64) (models.User, error) {
 }
 
 func (f *fakeUsers) FindCredentialsByEmail(_ context.Context, email string) (int64, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return 0, "", f.err
 	}
@@ -70,6 +77,8 @@ func (f *fakeUsers) FindCredentialsByEmail(_ context.Context, email string) (int
 }
 
 func (f *fakeUsers) FindPasswordHashByID(_ context.Context, id int64) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	u, ok := f.users[id]
 	if !ok {
 		return "", repositories.ErrNotFound
@@ -78,6 +87,8 @@ func (f *fakeUsers) FindPasswordHashByID(_ context.Context, id int64) (string, e
 }
 
 func (f *fakeUsers) UpdateProfile(_ context.Context, id int64, nome, email string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	u, ok := f.users[id]
 	if !ok {
 		return repositories.ErrNotFound
@@ -88,6 +99,8 @@ func (f *fakeUsers) UpdateProfile(_ context.Context, id int64, nome, email strin
 }
 
 func (f *fakeUsers) UpdatePassword(_ context.Context, id int64, hash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	u, ok := f.users[id]
 	if !ok {
 		return repositories.ErrNotFound
@@ -98,6 +111,8 @@ func (f *fakeUsers) UpdatePassword(_ context.Context, id int64, hash string) err
 }
 
 func (f *fakeUsers) Delete(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if _, ok := f.users[id]; !ok {
 		return repositories.ErrNotFound
 	}
@@ -110,6 +125,8 @@ func (f *fakeUsers) EmailExists(ctx context.Context, email string) (bool, error)
 }
 
 func (f *fakeUsers) EmailExistsForOtherUser(_ context.Context, email string, id int64) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return false, f.err
 	}
@@ -199,6 +216,9 @@ type testEnv struct {
 	sessions *fakeSessions
 }
 
+// maxRegisters é o limite de cadastros por IP usado nos testes.
+const maxRegisters = 6
+
 func newEnv(t *testing.T) *testEnv {
 	return newEnvWithPing(t, nil)
 }
@@ -210,7 +230,11 @@ func newEnvWithPing(t *testing.T, pingErr error) *testEnv {
 	sessions := &fakeSessions{byHash: map[string]fakeSession{}, users: users}
 	cookie := controllers.CookieSettings{Secure: true, SameSite: http.SameSiteLaxMode, TTL: time.Hour}
 	account := ratelimit.New(5, 15*time.Minute)
-	limits := controllers.AuthLimits{PerAccount: account, PerIP: ratelimit.New(20, 15*time.Minute)}
+	limits := controllers.AuthLimits{
+		PerAccount: account,
+		PerIP:      ratelimit.New(20, 15*time.Minute),
+		Register:   ratelimit.New(maxRegisters, time.Hour),
+	}
 
 	router, err := routes.NewRouter(routes.Deps{
 		Auth:           controllers.NewAuthHandler(users, sessions, cookie, limits, logger),
@@ -355,6 +379,58 @@ func TestRegisterDatabaseErrorDoesNotLeakDetails(t *testing.T) {
 	assertError(t, rec, http.StatusInternalServerError, "INTERNAL_ERROR")
 	if strings.Contains(rec.Body.String(), "1045") || strings.Contains(rec.Body.String(), "root") {
 		t.Errorf("detalhe interno vazou para o cliente: %s", rec.Body)
+	}
+}
+
+func TestRegisterRateLimitPerIP(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+
+	// Dado inválido não consome o limite: errar o formulário não pode bloquear ninguém.
+	for range maxRegisters + 5 {
+		assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", "123"), nil), http.StatusBadRequest, "VALIDATION_ERROR")
+	}
+	// E-mail repetido e conta criada contam igual.
+	for i := range maxRegisters {
+		if i%2 == 0 {
+			assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", validPassword), nil), http.StatusConflict, "EMAIL_ALREADY_EXISTS")
+		} else if rec := e.do(http.MethodPost, "/auth/register", userJSON("Bia", fmt.Sprintf("bia%d@example.com", i), validPassword), nil); rec.Code != http.StatusCreated {
+			t.Fatalf("cadastro %d: status = %d, esperado 201", i, rec.Code)
+		}
+	}
+	// Bloqueado: nem revela se o e-mail existe, nem cria conta.
+	for _, email := range []string{"ana@example.com", "nova@example.com"} {
+		rec := e.do(http.MethodPost, "/auth/register", userJSON("Ana", email, validPassword), nil)
+		assertError(t, rec, http.StatusTooManyRequests, "TOO_MANY_REQUESTS")
+		if rec.Header().Get("Retry-After") == "" {
+			t.Error("429 deveria trazer o header Retry-After")
+		}
+	}
+	// O limite do cadastro não atrapalha quem já tem conta.
+	e.login("ana@example.com", validPassword)
+}
+
+// Regressão: cada cadastro ocupava duas vagas enquanto gerava o hash, e uma
+// turma se cadastrando junta era bloqueada na metade do limite.
+func TestRegisterAllowsFullLimitAtOnce(t *testing.T) {
+	e := newEnv(t)
+	got := burst(maxRegisters+4, func(i int) int {
+		return e.do(http.MethodPost, "/auth/register", userJSON("Aluno", fmt.Sprintf("aluno%d@example.com", i), validPassword), nil).Code
+	})
+	if got[http.StatusCreated] != maxRegisters || got[http.StatusTooManyRequests] != 4 {
+		t.Errorf("respostas = %v, esperado %d com 201 e 4 com 429", got, maxRegisters)
+	}
+}
+
+func TestRegisterServerErrorDoesNotConsumeLimit(t *testing.T) {
+	e := newEnv(t)
+	e.users.err = errors.New("banco fora do ar")
+	for range maxRegisters + 5 {
+		assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", validPassword), nil), http.StatusInternalServerError, "INTERNAL_ERROR")
+	}
+	e.users.err = nil
+	if rec := e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", validPassword), nil); rec.Code != http.StatusCreated {
+		t.Errorf("status = %d, esperado 201", rec.Code)
 	}
 }
 
@@ -746,6 +822,7 @@ func TestCORS(t *testing.T) {
 	if ok.Code != http.StatusNoContent ||
 		ok.Header().Get("Access-Control-Allow-Origin") != allowedOrigin ||
 		ok.Header().Get("Access-Control-Allow-Credentials") != "true" ||
+		ok.Header().Get("Access-Control-Expose-Headers") != "Retry-After" ||
 		!strings.Contains(ok.Header().Get("Access-Control-Allow-Methods"), "PUT") {
 		t.Errorf("preflight da origem autorizada incorreto: %d %v", ok.Code, ok.Header())
 	}
