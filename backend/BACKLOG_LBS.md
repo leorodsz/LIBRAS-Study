@@ -100,7 +100,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Melhoria
-- **Status:** Em revisão (develop)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Aplicar na atualização as mesmas regras mínimas usadas no cadastro.
 - **Critérios de aceite:**
   - `PUT /update-user` exige ID, nome, e-mail e senha;
@@ -115,7 +115,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Correção
-- **Status:** Em revisão (develop)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Verificar `RowsAffected()` após o `DELETE`.
 - **Critérios de aceite:**
   - ID vazio retorna `400 Bad Request`;
@@ -127,7 +127,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Melhoria
-- **Status:** Em revisão (develop — ServeMux com métodos; 405 ainda sai em texto, não JSON)
+- **Status:** Concluída (PR #3 — ServeMux com métodos; 405 ainda sai em texto, não JSON)
 - **Descrição:** Centralizar ou uniformizar a validação do método HTTP e fazê-la antes de ler o corpo da requisição.
 - **Critérios de aceite:**
   - cada rota aceita somente seu método documentado;
@@ -144,7 +144,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P0
 - **Tipo:** Segurança
-- **Status:** Em revisão (develop; senhas legadas do banco local pendentes)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Nunca salvar senha original no banco. Usar um algoritmo apropriado, como Argon2id ou bcrypt, e comparar hashes durante a autenticação.
 - **Critérios de aceite:**
   - banco não recebe a senha original;
@@ -159,7 +159,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Arquitetura
-- **Status:** Em revisão (develop)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Criar uma conexão/pool na inicialização e injetá-la nos componentes que precisam do banco.
 - **Critérios de aceite:**
   - `ConnectDB` é chamado uma vez na inicialização, quando possível;
@@ -172,7 +172,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Segurança
-- **Status:** Em revisão (develop)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Validar variáveis obrigatórias e evitar exposição de credenciais ou detalhes internos.
 - **Critérios de aceite:**
   - aplicação informa claramente qual variável está ausente;
@@ -185,7 +185,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Integração
-- **Status:** Em revisão (develop — ALLOWED_ORIGINS, preflight e credenciais)
+- **Status:** Concluída (PR #3 — ALLOWED_ORIGINS, preflight e credenciais)
 - **Descrição:** Permitir que o frontend React em outra origem consuma a API.
 - **Critérios de aceite:**
   - origem permitida é configurável;
@@ -198,7 +198,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Segurança/Reliabilidade
-- **Status:** Em revisão (develop)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Configurar um `http.Server` com timeouts e limitar o tamanho do JSON recebido.
 - **Critérios de aceite:**
   - servidor possui timeout de leitura, escrita e ociosidade;
@@ -214,7 +214,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Refatoração
-- **Status:** Em revisão (develop)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Mover SQL para `repositories`, regras de negócio para `services` e deixar controllers responsáveis por HTTP.
 - **Critérios de aceite:**
   - controller não contém SQL;
@@ -227,7 +227,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** API
-- **Status:** Em revisão (develop)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Substituir mensagens soltas por um formato JSON comum para sucesso e erro.
 - **Formato sugerido:**
 
@@ -251,7 +251,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Banco de dados
-- **Status:** Em revisão (develop — migrations 00001 a 00003; id é int64 no Go)
+- **Status:** Concluída (PR #3 — migrations 00001 a 00003; id é int64 no Go)
 - **Descrição:** Formalizar tipos, restrições e nomes das colunas.
 - **Critérios de aceite:**
   - ID tem tipo coerente entre Go e MySQL;
@@ -265,7 +265,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P2
 - **Tipo:** Infraestrutura
-- **Status:** Em revisão (develop — goose)
+- **Status:** Concluída (PR #3 — goose)
 - **Descrição:** Versionar alterações de tabelas em vez de depender de configuração manual.
 - **Critérios de aceite:**
   - migração inicial cria a tabela de usuários;
@@ -294,7 +294,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Funcionalidade
-- **Status:** Em revisão (develop — POST /auth/login com sessão em cookie)
+- **Status:** Concluída (PR #3 — POST /auth/login com sessão em cookie; id de requisição nos logs fica na LBS-020)
 - **Descrição:** Criar endpoint de autenticação, por exemplo `POST /login`.
 - **Critérios de aceite:**
   - recebe e-mail e senha;
@@ -308,7 +308,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Segurança
-- **Status:** Em revisão (develop — RequireAuth + rotas /me)
+- **Status:** Concluída (PR #3 — RequireAuth + rotas /me)
 - **Descrição:** Criar middleware de autenticação e exigir usuário autenticado para atualização e exclusão.
 - **Critérios de aceite:**
   - requisição sem credencial retorna `401 Unauthorized`;
@@ -325,7 +325,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Teste
-- **Status:** Em revisão (develop)
+- **Status:** Concluída (PR #3)
 - **Descrição:** Testar regras que não dependem diretamente de HTTP.
 - **Cobertura mínima:**
   - campos obrigatórios;
@@ -341,7 +341,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Teste
-- **Status:** Em revisão (develop — testes via router com repositório fake)
+- **Status:** Concluída (PR #3 — testes via router com repositório fake)
 - **Descrição:** Testar as rotas com `httptest` e uma dependência de persistência isolada.
 - **Critérios de aceite:**
   - cada rota tem teste de sucesso;
@@ -379,7 +379,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P2
 - **Tipo:** DevOps
-- **Status:** A fazer
+- **Status:** Em revisão (develop — GitHub Actions; falta exigir o CI verde nas regras da `main`)
 - **Descrição:** Executar verificações automaticamente a cada alteração.
 - **Critérios de aceite:**
   - pipeline executa `gofmt` ou verifica formatação;
