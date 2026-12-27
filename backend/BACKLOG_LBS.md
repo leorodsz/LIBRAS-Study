@@ -57,7 +57,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Refatoração
-- **Status:** A fazer
+- **Status:** Em revisão (develop — app novo em `frontend/`; falta remover o site antigo após aprovação)
 - **Descrição:** Substituir o create-react-app (descontinuado) e as páginas estáticas legadas (`index/`, `View/`, `Js/`) por um único app React + Vite + TypeScript com React Router, consumindo a API Go por uma URL configurável.
 - **Critérios de aceite:**
   - landing, login/cadastro e prática no mesmo app;
@@ -70,7 +70,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P2
 - **Tipo:** Inovação
-- **Status:** Bloqueada por LBS-023
+- **Status:** Em andamento (MediaPipe já em uso, com regras para 6 letras; faltam o classificador, a medição de acerto e a validação por pessoa fluente)
 - **Descrição:** Substituir `@tensorflow-models/handpose` (obsoleto) + regras manuais do `fingerpose` pelo MediaPipe HandLandmarker e, depois, por um classificador treinado com landmarks, para cobrir todo o alfabeto manual.
 - **Critérios de aceite:**
   - processamento 100% no navegador;
@@ -281,7 +281,7 @@ Cada tarefa possui critérios de aceite verificáveis. Uma tarefa só deve ser c
 
 - **Prioridade:** P1
 - **Tipo:** Integração
-- **Status:** A fazer (API pronta em POST /auth/register; falta o frontend — ver LBS-023)
+- **Status:** Em revisão (develop — tela de cadastro integrada a POST /auth/register)
 - **Descrição:** Substituir a URL provisória do frontend e integrar o formulário de cadastro com `POST /create-user`.
 - **Critérios de aceite:**
   - frontend envia JSON no formato documentado;

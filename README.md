@@ -10,8 +10,9 @@ Plataforma web para aprender **LIBRAS** (Língua Brasileira de Sinais) com feedb
 backend/            API em Go (net/http + MySQL)
   migrations/       esquema do banco versionado (goose)
   BACKLOG_LBS.md    backlog com tarefas LBS-xxx
-src/                app React com reconhecimento de gestos (legado, será migrado)
-index/ View/ Js/    site estático antigo (legado)
+frontend/           site em React + Vite + TypeScript (ver frontend/README.md)
+src/                app React antigo (legado, substituído por frontend/)
+index/ View/ Js/    site estático antigo (legado, substituído por frontend/)
 CLAUDE.md           convenções do repositório e regras de segurança
 ```
 
@@ -59,14 +60,20 @@ go vet ./...
 go test ./...
 ```
 
-## Rodando o frontend (legado)
+## Rodando o frontend
+
+Pré-requisitos: Node.js 22 (LTS) e, para cadastro e login, a API rodando em `http://localhost:8080`.
 
 ```bash
-npm install
-npm start    # http://localhost:3000
+cd frontend
+npm ci            # instala as dependências
+npm run modelo    # baixa o modelo que reconhece a mão (só na primeira vez)
+npm run dev       # http://localhost:5173
 ```
 
-O site estático em `index/` e `View/` ainda aponta para uma API antiga que não existe mais. Ele será substituído pela migração do frontend.
+Detalhes, decisões de segurança e publicação: [`frontend/README.md`](frontend/README.md).
+
+As pastas `src/`, `index/`, `View/` e `Js/` são do site antigo e não funcionam mais: chamam uma API que não existe.
 
 ## Contribuindo
 
