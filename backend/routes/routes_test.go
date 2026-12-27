@@ -199,6 +199,9 @@ type testEnv struct {
 	sessions *fakeSessions
 }
 
+// maxRegisters é o limite de cadastros por IP usado nos testes.
+const maxRegisters = 6
+
 func newEnv(t *testing.T) *testEnv {
 	return newEnvWithPing(t, nil)
 }
@@ -210,7 +213,11 @@ func newEnvWithPing(t *testing.T, pingErr error) *testEnv {
 	sessions := &fakeSessions{byHash: map[string]fakeSession{}, users: users}
 	cookie := controllers.CookieSettings{Secure: true, SameSite: http.SameSiteLaxMode, TTL: time.Hour}
 	account := ratelimit.New(5, 15*time.Minute)
-	limits := controllers.AuthLimits{PerAccount: account, PerIP: ratelimit.New(20, 15*time.Minute)}
+	limits := controllers.AuthLimits{
+		PerAccount: account,
+		PerIP:      ratelimit.New(20, 15*time.Minute),
+		Register:   ratelimit.New(maxRegisters, time.Hour),
+	}
 
 	router, err := routes.NewRouter(routes.Deps{
 		Auth:           controllers.NewAuthHandler(users, sessions, cookie, limits, logger),
@@ -355,6 +362,46 @@ func TestRegisterDatabaseErrorDoesNotLeakDetails(t *testing.T) {
 	assertError(t, rec, http.StatusInternalServerError, "INTERNAL_ERROR")
 	if strings.Contains(rec.Body.String(), "1045") || strings.Contains(rec.Body.String(), "root") {
 		t.Errorf("detalhe interno vazou para o cliente: %s", rec.Body)
+	}
+}
+
+func TestRegisterRateLimitPerIP(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("Ana", "ana@example.com", validPassword)
+
+	// Dado inválido não consome o limite: errar o formulário não pode bloquear ninguém.
+	for range maxRegisters + 5 {
+		assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", "123"), nil), http.StatusBadRequest, "VALIDATION_ERROR")
+	}
+	// E-mail repetido e conta criada contam igual.
+	for i := range maxRegisters {
+		if i%2 == 0 {
+			assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", validPassword), nil), http.StatusConflict, "EMAIL_ALREADY_EXISTS")
+		} else if rec := e.do(http.MethodPost, "/auth/register", userJSON("Bia", fmt.Sprintf("bia%d@example.com", i), validPassword), nil); rec.Code != http.StatusCreated {
+			t.Fatalf("cadastro %d: status = %d, esperado 201", i, rec.Code)
+		}
+	}
+	// Bloqueado: nem revela se o e-mail existe, nem cria conta.
+	for _, email := range []string{"ana@example.com", "nova@example.com"} {
+		rec := e.do(http.MethodPost, "/auth/register", userJSON("Ana", email, validPassword), nil)
+		assertError(t, rec, http.StatusTooManyRequests, "TOO_MANY_REQUESTS")
+		if rec.Header().Get("Retry-After") == "" {
+			t.Error("429 deveria trazer o header Retry-After")
+		}
+	}
+	// O limite do cadastro não atrapalha quem já tem conta.
+	e.login("ana@example.com", validPassword)
+}
+
+func TestRegisterServerErrorDoesNotConsumeLimit(t *testing.T) {
+	e := newEnv(t)
+	e.users.err = errors.New("banco fora do ar")
+	for range maxRegisters + 5 {
+		assertError(t, e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", validPassword), nil), http.StatusInternalServerError, "INTERNAL_ERROR")
+	}
+	e.users.err = nil
+	if rec := e.do(http.MethodPost, "/auth/register", userJSON("Ana", "ana@example.com", validPassword), nil); rec.Code != http.StatusCreated {
+		t.Errorf("status = %d, esperado 201", rec.Code)
 	}
 }
 
@@ -746,6 +793,7 @@ func TestCORS(t *testing.T) {
 	if ok.Code != http.StatusNoContent ||
 		ok.Header().Get("Access-Control-Allow-Origin") != allowedOrigin ||
 		ok.Header().Get("Access-Control-Allow-Credentials") != "true" ||
+		ok.Header().Get("Access-Control-Expose-Headers") != "Retry-After" ||
 		!strings.Contains(ok.Header().Get("Access-Control-Allow-Methods"), "PUT") {
 		t.Errorf("preflight da origem autorizada incorreto: %d %v", ok.Code, ok.Header())
 	}
