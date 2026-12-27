@@ -26,6 +26,7 @@ import (
 
 // fakeUsers guarda usuários em memória. Password guarda o HASH, como no banco.
 type fakeUsers struct {
+	mu     sync.Mutex // os testes de rajada usam o fake em paralelo
 	users  map[int64]models.User
 	nextID int64
 	err    error // se definido, todo método devolve esse erro (simula falha do banco)
@@ -36,6 +37,8 @@ func newFakeUsers() *fakeUsers {
 }
 
 func (f *fakeUsers) Create(_ context.Context, u models.User) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return 0, f.err
 	}
@@ -46,6 +49,8 @@ func (f *fakeUsers) Create(_ context.Context, u models.User) (int64, error) {
 }
 
 func (f *fakeUsers) FindByID(_ context.Context, id int64) (models.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return models.User{}, f.err
 	}
@@ -58,6 +63,8 @@ func (f *fakeUsers) FindByID(_ context.Context, id int64) (models.User, error) {
 }
 
 func (f *fakeUsers) FindCredentialsByEmail(_ context.Context, email string) (int64, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return 0, "", f.err
 	}
@@ -70,6 +77,8 @@ func (f *fakeUsers) FindCredentialsByEmail(_ context.Context, email string) (int
 }
 
 func (f *fakeUsers) FindPasswordHashByID(_ context.Context, id int64) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	u, ok := f.users[id]
 	if !ok {
 		return "", repositories.ErrNotFound
@@ -78,6 +87,8 @@ func (f *fakeUsers) FindPasswordHashByID(_ context.Context, id int64) (string, e
 }
 
 func (f *fakeUsers) UpdateProfile(_ context.Context, id int64, nome, email string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	u, ok := f.users[id]
 	if !ok {
 		return repositories.ErrNotFound
@@ -88,6 +99,8 @@ func (f *fakeUsers) UpdateProfile(_ context.Context, id int64, nome, email strin
 }
 
 func (f *fakeUsers) UpdatePassword(_ context.Context, id int64, hash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	u, ok := f.users[id]
 	if !ok {
 		return repositories.ErrNotFound
@@ -98,6 +111,8 @@ func (f *fakeUsers) UpdatePassword(_ context.Context, id int64, hash string) err
 }
 
 func (f *fakeUsers) Delete(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if _, ok := f.users[id]; !ok {
 		return repositories.ErrNotFound
 	}
@@ -110,6 +125,8 @@ func (f *fakeUsers) EmailExists(ctx context.Context, email string) (bool, error)
 }
 
 func (f *fakeUsers) EmailExistsForOtherUser(_ context.Context, email string, id int64) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.err != nil {
 		return false, f.err
 	}
@@ -391,6 +408,18 @@ func TestRegisterRateLimitPerIP(t *testing.T) {
 	}
 	// O limite do cadastro não atrapalha quem já tem conta.
 	e.login("ana@example.com", validPassword)
+}
+
+// Regressão: cada cadastro ocupava duas vagas enquanto gerava o hash, e uma
+// turma se cadastrando junta era bloqueada na metade do limite.
+func TestRegisterAllowsFullLimitAtOnce(t *testing.T) {
+	e := newEnv(t)
+	got := burst(maxRegisters+4, func(i int) int {
+		return e.do(http.MethodPost, "/auth/register", userJSON("Aluno", fmt.Sprintf("aluno%d@example.com", i), validPassword), nil).Code
+	})
+	if got[http.StatusCreated] != maxRegisters || got[http.StatusTooManyRequests] != 4 {
+		t.Errorf("respostas = %v, esperado %d com 201 e 4 com 429", got, maxRegisters)
+	}
 }
 
 func TestRegisterServerErrorDoesNotConsumeLimit(t *testing.T) {

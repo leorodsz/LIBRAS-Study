@@ -83,6 +83,21 @@ func TestLimiterCountsAttemptsInFlight(t *testing.T) {
 	}
 }
 
+// Count troca a reserva pela contagem: com limite 3, cabem exatamente 3, e
+// nenhuma tentativa pode ocupar duas vagas no caminho.
+func TestLimiterCountUsesOneSlotPerAttempt(t *testing.T) {
+	l := New(3, time.Minute)
+	for i := range 3 {
+		if ok, _ := l.Acquire("k"); !ok {
+			t.Fatalf("tentativa %d deveria caber no limite", i+1)
+		}
+		l.Count("k")
+	}
+	if ok, wait := l.Acquire("k"); ok || wait <= time.Second {
+		t.Errorf("limite cheio deveria bloquear até a janela acabar; ok=%v wait=%v", ok, wait)
+	}
+}
+
 func TestLimiterReleaseWithoutFailureFreesSlot(t *testing.T) {
 	l := New(1, time.Minute)
 	for i := range 10 {

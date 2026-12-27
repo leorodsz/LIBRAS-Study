@@ -41,7 +41,7 @@ func New(max int, window time.Duration) *Limiter {
 
 // Acquire reserva uma tentativa para a chave. Se as falhas já registradas mais
 // as tentativas em andamento atingirem o limite, devolve false e quanto esperar.
-// Quem recebe true deve chamar Release ao terminar.
+// Quem recebe true deve chamar Release (ou Count) ao terminar.
 func (l *Limiter) Acquire(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -82,6 +82,20 @@ func (l *Limiter) Fail(key string) {
 	defer l.mu.Unlock()
 
 	l.current(key, l.now()).failures++
+}
+
+// Count transforma a vaga reservada por Acquire em tentativa contada, dispensando
+// o Release. Serve para limitar o uso em si, não só as falhas (ex.: cadastros).
+// É uma operação só para a mesma tentativa nunca ocupar duas vagas.
+func (l *Limiter) Count(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	e := l.current(key, l.now())
+	e.failures++
+	if e.inFlight > 0 {
+		e.inFlight--
+	}
 }
 
 // Reset zera as falhas da chave (ex.: após um login bem-sucedido). As vagas em

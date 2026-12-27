@@ -73,16 +73,15 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	if !acquireAttempt(w, h.limits.Register, key) {
 		return
 	}
-	defer h.limits.Register.Release(key)
-
 	exists, err := h.users.EmailExists(r.Context(), user.Email)
 	if err != nil {
+		h.limits.Register.Release(key)
 		respond.InternalError(w, r, h.logger, "erro ao verificar e-mail", err)
 		return
 	}
 	// Aqui toda tentativa conta, não só as que falham: a resposta já revela se
 	// o e-mail tem conta. Erros de validação ou do servidor não contam.
-	h.limits.Register.Fail(key)
+	h.limits.Register.Count(key)
 	if exists {
 		respond.Error(w, http.StatusConflict, respond.CodeEmailTaken, "E-mail já cadastrado")
 		return
@@ -245,7 +244,7 @@ func clearSessionCookie(w http.ResponseWriter, cs CookieSettings) {
 
 // acquireAttempt reserva uma tentativa para a chave, ou responde 429 (com
 // Retry-After) se o limite foi atingido. Se devolver true, quem chamou deve
-// chamar Release.
+// chamar Release ou Count.
 func acquireAttempt(w http.ResponseWriter, l *ratelimit.Limiter, key string) bool {
 	ok, wait := l.Acquire(key)
 	if ok {
