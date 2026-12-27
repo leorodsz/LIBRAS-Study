@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Variáveis locais (use .env.example como modelo)
+.env
+.env.*
+!.env.example
+
+# Modelo do MediaPipe (7,8 MB): baixado e conferido por `npm run modelo`
+public/modelos/
